@@ -1,0 +1,9 @@
+CREATE INDEX idx_auctions_community_id ON auctions(community_id);
+CREATE INDEX idx_auctions_auctioneer_id ON auctions(auctioneer_id);
+CREATE INDEX idx_comments_author_id ON comments(author_id);
+CREATE INDEX idx_communities_founder_id ON communities(founder_id);
+CREATE INDEX idx_community_members_user_id ON community_members(user_id);
+CREATE INDEX idx_media_assets_uploader_id ON media_assets(uploader_id);
+CREATE INDEX idx_oauth_login_tickets_user_id ON oauth_login_tickets(user_id);
+CREATE INDEX idx_password_reset_tokens_user_id ON password_reset_tokens(user_id);
+CREATE INDEX idx_reviews_reviewer_id ON reviews(reviewer_id);

@@ -1,0 +1,16 @@
+spring:
+  jpa:
+    show-sql: true
+    properties:
+      hibernate:
+        format_sql: true
+  flyway:
+    enabled: true
+
+security:
+  jwt:
+    secret: ${JWT_SECRET:}
+
+auth:
+  password-reset:
+    expose-token-in-local: ${AUTH_ALLOW_LOCAL_RESET_TOKEN:false}

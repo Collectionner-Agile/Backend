@@ -1,0 +1,52 @@
+package pe.collectioneer.auction.application.usecase;
+
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import pe.collectioneer.auction.domain.model.Auction;
+import pe.collectioneer.auction.domain.repository.AuctionRepositoryPort;
+import pe.collectioneer.catalog.domain.repository.CollectibleRepositoryPort;
+import pe.collectioneer.shared.domain.BusinessRuleValidationException;
+import pe.collectioneer.shared.domain.EntityNotFoundException;
+import pe.collectioneer.shared.infrastructure.security.SecurityUtils;
+
+@Service
+public class CancelAuctionUseCase {
+
+    private final AuctionRepositoryPort auctionRepository;
+    private final CollectibleRepositoryPort collectibleRepository;
+
+    public CancelAuctionUseCase(
+            AuctionRepositoryPort auctionRepository,
+            CollectibleRepositoryPort collectibleRepository) {
+        this.auctionRepository = auctionRepository;
+        this.collectibleRepository = collectibleRepository;
+    }
+
+    @Transactional
+    public void execute(Long auctionId) {
+        Long currentUserId = SecurityUtils.getRequiredCurrentUserId();
+
+        Auction auction = auctionRepository.findById(auctionId)
+                .orElseThrow(() -> new EntityNotFoundException("Subasta no encontrada con ID: " + auctionId));
+
+        if (!auction.getAuctioneerId().equals(currentUserId)) {
+            throw new AccessDeniedException("Solo el subastador propietario puede cancelar esta subasta.");
+        }
+
+        if (auction.getBidCount() > 0) {
+            throw new BusinessRuleValidationException(
+                    "No se puede cancelar o eliminar una subasta que ya cuenta con ofertas registradas.",
+                    "AUCTION_HAS_BIDS"
+            );
+        }
+
+        // Unlink collectible from auction so it is free again
+        collectibleRepository.findById(auction.getCollectibleId()).ifPresent(item -> {
+            item.unlinkFromAuction();
+            collectibleRepository.save(item);
+        });
+
+        auctionRepository.deleteById(auctionId);
+    }
+}

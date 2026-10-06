@@ -1,0 +1,58 @@
+package pe.collectioneer.catalog.application.dto;
+
+import pe.collectioneer.catalog.domain.model.CollectibleItem;
+
+import java.math.BigDecimal;
+import java.util.List;
+
+public record CollectibleResponse(
+        Long id,
+        String name,
+        Long ownerId,
+        String ownerName,
+        BigDecimal value,
+        String description,
+        boolean isLinkedToProcess,
+        Long auctionId,
+        Long saleId,
+        Long exchangeId,
+        Double rating,
+        Integer reviewCount,
+        String createdAt,
+        String updatedAt,
+        String category,
+        Integer eraYear,
+        Double conditionEstimated,
+        List<String> completeness,
+        List<MediaAssetResponse> media,
+        String primaryImageUrl
+) {
+    public static CollectibleResponse fromDomain(CollectibleItem item, String ownerName) {
+        List<MediaAssetResponse> mediaList = item.getMediaAssets().stream()
+                .map(MediaAssetResponse::fromDomain)
+                .toList();
+
+        return new CollectibleResponse(
+                item.getId(),
+                item.getName(),
+                item.getOwnerId(),
+                ownerName != null ? ownerName : "collector_" + item.getOwnerId(),
+                item.getValue(),
+                item.getDescription(),
+                item.isLinkedToProcess(),
+                item.getActiveAuctionId(),
+                null,
+                null,
+                item.getRatingStats().averageRating(),
+                item.getRatingStats().totalReviews(),
+                item.getCreatedAt() != null ? item.getCreatedAt().toString() : null,
+                item.getUpdatedAt() != null ? item.getUpdatedAt().toString() : null,
+                item.getCategory(),
+                item.getEraYear(),
+                item.getConditionEstimated(),
+                item.getCompleteness(),
+                mediaList,
+                item.getPrimaryImageUrl()
+        );
+    }
+}

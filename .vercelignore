@@ -1,0 +1,6 @@
+.env*
+.vercel
+target/
+*.log
+test-results/
+playwright-report/

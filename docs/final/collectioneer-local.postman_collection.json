@@ -1,0 +1,330 @@
+{
+  "info": {
+    "name": "Collectioneer local API",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Colección de referencia local. Importar también openapi-local.json para contrato completo. OAuth requiere navegador y credenciales reales."
+  },
+  "item": [
+    {
+      "name": "Health",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{apiBase}}/actuator/health",
+          "host": [
+            "{{apiBase}}"
+          ],
+          "path": [
+            "actuator",
+            "health"
+          ]
+        },
+        "description": "200 UP en entorno disponible."
+      },
+      "response": []
+    },
+    {
+      "name": "Register local",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{apiBase}}/api/v1/auth/register",
+          "host": [
+            "{{apiBase}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "auth",
+            "register"
+          ]
+        },
+        "description": "201. Usar datos desechables solo en desarrollo.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Cuenta de prueba\",\n  \"username\": \"example_user\",\n  \"email\": \"example@example.test\",\n  \"password\": \"ChangeMe123!\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Login local",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{apiBase}}/api/v1/auth/login",
+          "host": [
+            "{{apiBase}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "auth",
+            "login"
+          ]
+        },
+        "description": "200 devuelve token JWT; guardar manualmente en variable token.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"username\": \"example_user\",\n  \"password\": \"ChangeMe123!\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Current user",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{apiBase}}/api/v1/auth/me",
+          "host": [
+            "{{apiBase}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "auth",
+            "me"
+          ]
+        },
+        "description": "Añadir Authorization: Bearer {{token}}. Respuesta privada incluye hasLocalPassword."
+      },
+      "response": []
+    },
+    {
+      "name": "OAuth Google start",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{apiBase}}/api/v1/auth/oauth/start/google?flow={{flow}}",
+          "host": [
+            "{{apiBase}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "auth",
+            "oauth",
+            "start",
+            "google?flow={{flow}}"
+          ]
+        },
+        "description": "Solo con OAUTH_ENABLED=true y credenciales. Flujo browser, UUID flow debe coincidir con cookie HttpOnly del frontend; Postman no valida callback visual."
+      },
+      "response": []
+    },
+    {
+      "name": "OAuth GitHub start",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{apiBase}}/api/v1/auth/oauth/start/github?flow={{flow}}",
+          "host": [
+            "{{apiBase}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "auth",
+            "oauth",
+            "start",
+            "github?flow={{flow}}"
+          ]
+        },
+        "description": "Solo con OAUTH_ENABLED=true y credenciales. Abrir en navegador."
+      },
+      "response": []
+    },
+    {
+      "name": "OAuth ticket exchange",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{apiBase}}/api/v1/auth/oauth/exchange",
+          "host": [
+            "{{apiBase}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "auth",
+            "oauth",
+            "exchange"
+          ]
+        },
+        "description": "Ticket válido 60 s y un solo uso. Intercambio normal ocurre en Astro BFF, no manualmente en producción.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"ticket\": \"{{oauthTicket}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Catalogue",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{apiBase}}/api/v1/collectibles",
+          "host": [
+            "{{apiBase}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "collectibles"
+          ]
+        },
+        "description": "200 array público."
+      },
+      "response": []
+    },
+    {
+      "name": "Communities",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{apiBase}}/api/v1/communities",
+          "host": [
+            "{{apiBase}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "communities"
+          ]
+        },
+        "description": "200 array público."
+      },
+      "response": []
+    },
+    {
+      "name": "Auctions",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{apiBase}}/api/v1/auctions",
+          "host": [
+            "{{apiBase}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "auctions"
+          ]
+        },
+        "description": "200 array público."
+      },
+      "response": []
+    }
+  ],
+  "variable": [
+    {
+      "key": "apiBase",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "token",
+      "value": ""
+    },
+    {
+      "key": "flow",
+      "value": ""
+    },
+    {
+      "key": "oauthTicket",
+      "value": ""
+    }
+  ]
+}

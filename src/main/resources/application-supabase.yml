@@ -1,0 +1,37 @@
+spring:
+  main:
+    # Vercel container readiness window is short; initialize non-web services
+    # on first use so the HTTP listener binds before JPA finishes warming up.
+    lazy-initialization: true
+  data:
+    jpa:
+      repositories:
+        bootstrap-mode: lazy
+  jpa:
+    # Flyway owns production schema changes; avoid Hibernate's duplicate,
+    # connection-heavy schema scan during Vercel's short container startup.
+    hibernate:
+      ddl-auto: none
+  datasource:
+    url: ${DATABASE_URL}
+    username: ${DATABASE_USERNAME:postgres}
+    password: ${DATABASE_PASSWORD}
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:5}
+      minimum-idle: 1
+  flyway:
+    baseline-on-migrate: true
+    # Schema and V1-V6 are provisioned before the service starts. Baseline
+    # there, then apply newer Flyway migrations without replaying DDL.
+    baseline-version: 6
+    validate-on-migrate: true
+
+security:
+  jwt:
+    secret: ${JWT_SECRET}
+
+server:
+  servlet:
+    session:
+      cookie:
+        secure: true
