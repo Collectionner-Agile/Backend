@@ -21,9 +21,11 @@ import pe.collectioneer.shared.domain.AuthenticationFailedException;
 import pe.collectioneer.shared.domain.BusinessRuleValidationException;
 import pe.collectioneer.shared.domain.DomainException;
 import pe.collectioneer.shared.domain.EntityNotFoundException;
+import pe.collectioneer.shared.domain.RateLimitExceededException;
 import pe.collectioneer.shared.domain.ResourceConflictException;
+import pe.collectioneer.shared.domain.ServiceUnavailableException;
 import pe.collectioneer.shared.domain.UnauthorizedOperationException;
-
+import pe.collectioneer.shared.domain.UnsupportedContentException;
 import java.net.URI;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -115,6 +117,39 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         problem.setType(URI.create("https://collectioneer.art/errors/unauthorized"));
         enrichProblemDetail(problem, "AUTHENTICATION_FAILED", request);
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(problem);
+    }
+
+    @ExceptionHandler(ServiceUnavailableException.class)
+    public ResponseEntity<ProblemDetail> handleServiceUnavailable(ServiceUnavailableException ex, WebRequest request) {
+        log.warn("Service unavailable: {} ({})", ex.getMessage(), ex.getErrorCode());
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage());
+        problem.setTitle("Service Unavailable");
+        problem.setType(URI.create("https://collectioneer.art/errors/service-unavailable"));
+        enrichProblemDetail(problem, ex.getErrorCode(), request);
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(problem);
+    }
+
+    @ExceptionHandler(RateLimitExceededException.class)
+    public ResponseEntity<ProblemDetail> handleRateLimit(RateLimitExceededException ex, WebRequest request) {
+        log.warn("Rate limit exceeded: {}", ex.getMessage());
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS, ex.getMessage());
+        problem.setTitle("Too Many Requests");
+        problem.setType(URI.create("https://collectioneer.art/errors/rate-limited"));
+        enrichProblemDetail(problem, ex.getErrorCode(), request);
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header(HttpHeaders.RETRY_AFTER, String.valueOf(ex.getRetryAfterSeconds()))
+                .body(problem);
+    }
+
+    @ExceptionHandler(UnsupportedContentException.class)
+    public ResponseEntity<ProblemDetail> handleUnsupportedContent(UnsupportedContentException ex, WebRequest request) {
+        HttpStatus status = ex.isTooLarge() ? HttpStatus.PAYLOAD_TOO_LARGE : HttpStatus.UNSUPPORTED_MEDIA_TYPE;
+        log.warn("Rejected upload: {}", ex.getErrorCode());
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, ex.getMessage());
+        problem.setTitle(ex.isTooLarge() ? "Payload Too Large" : "Unsupported Media Type");
+        problem.setType(URI.create("https://collectioneer.art/errors/unsupported-content"));
+        enrichProblemDetail(problem, ex.getErrorCode(), request);
+        return ResponseEntity.status(status).body(problem);
     }
 
     @ExceptionHandler(IllegalArgumentException.class)

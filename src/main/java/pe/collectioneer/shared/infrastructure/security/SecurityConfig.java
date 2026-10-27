@@ -137,7 +137,8 @@ public class SecurityConfig {
                                 "/api/v1/posts/**",
                                 "/collectible/*/comments",
                                 "/post/*/comments",
-                                "/collectible/*/reviews"
+                                "/collectible/*/reviews",
+                                "/api/v1/recognition/status"
                         ).permitAll()
 
                         // Protected writes
