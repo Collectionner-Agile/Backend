@@ -1,0 +1,2 @@
+# Only train_classifier.py needs these; dataset tools and metrics use the standard library.
+tensorflow>=2.19,<3
