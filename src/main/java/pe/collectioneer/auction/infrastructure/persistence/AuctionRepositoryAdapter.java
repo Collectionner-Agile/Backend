@@ -12,6 +12,9 @@ import java.util.Optional;
 @Component
 public class AuctionRepositoryAdapter implements AuctionRepositoryPort {
 
+    @jakarta.persistence.PersistenceContext
+    private jakarta.persistence.EntityManager entityManager;
+
     private final SpringDataAuctionRepository auctionRepo;
     private final SpringDataBidRepository bidRepo;
 
@@ -58,12 +61,43 @@ public class AuctionRepositoryAdapter implements AuctionRepositoryPort {
     }
 
     @Override
+    public pe.collectioneer.shared.domain.PageResult<Auction> page(String status, Long communityId, Instant now, int page, int size) {
+        String where = switch (status) {
+            case "open" -> "a.isOpen = true AND a.deadline > :now";
+            case "closed" -> "(a.isOpen = false OR a.deadline <= :now)";
+            default -> "1 = 1";
+        };
+        String order = switch (status) {
+            case "open" -> " ORDER BY a.deadline ASC, a.id ASC";
+            case "closed" -> " ORDER BY a.deadline DESC, a.id DESC";
+            default -> " ORDER BY a.createdAt DESC, a.id DESC";
+        };
+        var query = entityManager.createQuery("SELECT a FROM AuctionJpaEntity a WHERE " + where
+                + (communityId == null ? "" : " AND a.communityId = :communityId") + order, AuctionJpaEntity.class);
+        if (!"all".equals(status)) query.setParameter("now", now);
+        if (communityId != null) query.setParameter("communityId", communityId);
+        List<AuctionJpaEntity> rows = query.setFirstResult(page * size).setMaxResults(size + 1).getResultList();
+        List<Auction> items = rows.stream().limit(size).map(this::toDomain).toList();
+        return new pe.collectioneer.shared.domain.PageResult<>(items, page, size, rows.size() > size);
+    }
+
+    @Override
+    public List<Long> findExpiredOpenIds(Instant now, int limit) {
+        return auctionRepo.findExpiredOpenIds(now, org.springframework.data.domain.PageRequest.of(0, limit));
+    }
+
+    @Override
+    public List<Auction> findByBidderId(Long bidderId) {
+        return auctionRepo.findByBidderId(bidderId).stream().map(this::toDomain).toList();
+    }
+
+    @Override
     public void deleteById(Long id) {
         auctionRepo.deleteById(id);
     }
 
     private AuctionJpaEntity toEntity(Auction domain) {
-        return new AuctionJpaEntity(
+        AuctionJpaEntity entity = new AuctionJpaEntity(
                 domain.getId(),
                 domain.getCollectibleId(),
                 domain.getCommunityId(),
@@ -77,6 +111,8 @@ public class AuctionRepositoryAdapter implements AuctionRepositoryPort {
                 domain.getCreatedAt(),
                 domain.getUpdatedAt()
         );
+        entity.settlement(domain.getClosedAt(), domain.getWinnerId(), domain.getWinningBid());
+        return entity;
     }
 
     private Auction toDomain(AuctionJpaEntity entity) {
@@ -103,7 +139,10 @@ public class AuctionRepositoryAdapter implements AuctionRepositoryPort {
                 entity.getVersion(),
                 bids,
                 entity.getCreatedAt(),
-                entity.getUpdatedAt()
+                entity.getUpdatedAt(),
+                entity.getClosedAt(),
+                entity.getWinnerId(),
+                entity.getWinningBid()
         );
     }
 }

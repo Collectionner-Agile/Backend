@@ -20,6 +20,8 @@ import java.util.List;
 public class CollectibleController {
 
     private final GetCollectiblesUseCase getCollectiblesUseCase;
+    @org.springframework.beans.factory.annotation.Autowired
+    private pe.collectioneer.catalog.application.usecase.SearchCatalogUseCase searchCatalogUseCase;
     private final GetCollectibleByIdUseCase getCollectibleByIdUseCase;
     private final CreateCollectibleUseCase createCollectibleUseCase;
     private final UploadMediaUseCase uploadMediaUseCase;
@@ -50,6 +52,25 @@ public class CollectibleController {
             @RequestParam(required = false) String category) {
         List<CollectibleResponse> items = getCollectiblesUseCase.execute(category);
         return ResponseEntity.ok(items);
+    }
+
+    @GetMapping("/collectibles/search")
+    @Operation(summary = "Buscar piezas con paginación: texto (q), categoría (slug o texto), dueño y orden")
+    public ResponseEntity<pe.collectioneer.shared.domain.PageResult<CollectibleResponse>> searchCollectibles(
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) String category,
+            @RequestParam(required = false) Long ownerId,
+            @RequestParam(defaultValue = "recent") String sort,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return ResponseEntity.ok(searchCatalogUseCase.search(q, category, ownerId, sort, page, size));
+    }
+
+    @GetMapping("/collectibles/stats")
+    @Operation(summary = "Total de piezas y valor estimado por categoría (de todos o de un dueño)")
+    public ResponseEntity<pe.collectioneer.catalog.application.usecase.SearchCatalogUseCase.CatalogueStats> stats(
+            @RequestParam(required = false) Long ownerId) {
+        return ResponseEntity.ok(searchCatalogUseCase.stats(ownerId));
     }
 
     @GetMapping("/collectibles/{id}")

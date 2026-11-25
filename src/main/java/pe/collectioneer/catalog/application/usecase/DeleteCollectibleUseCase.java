@@ -4,18 +4,32 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pe.collectioneer.catalog.domain.model.CollectibleItem;
+import pe.collectioneer.catalog.domain.model.MediaAsset;
 import pe.collectioneer.catalog.domain.repository.CollectibleRepositoryPort;
+import pe.collectioneer.catalog.domain.repository.MediaAssetRepositoryPort;
 import pe.collectioneer.shared.domain.BusinessRuleValidationException;
 import pe.collectioneer.shared.domain.EntityNotFoundException;
+import pe.collectioneer.shared.domain.MediaStoragePort;
 import pe.collectioneer.shared.infrastructure.security.SecurityUtils;
+import pe.collectioneer.shared.infrastructure.storage.AfterTransaction;
+
 
 @Service
 public class DeleteCollectibleUseCase {
 
-    private final CollectibleRepositoryPort collectibleRepository;
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(DeleteCollectibleUseCase.class);
 
-    public DeleteCollectibleUseCase(CollectibleRepositoryPort collectibleRepository) {
+    private final CollectibleRepositoryPort collectibleRepository;
+    private final MediaAssetRepositoryPort mediaRepository;
+    private final MediaStoragePort storage;
+
+    public DeleteCollectibleUseCase(
+            CollectibleRepositoryPort collectibleRepository,
+            MediaAssetRepositoryPort mediaRepository,
+            MediaStoragePort storage) {
         this.collectibleRepository = collectibleRepository;
+        this.mediaRepository = mediaRepository;
+        this.storage = storage;
     }
 
     @Transactional
@@ -38,6 +52,23 @@ public class DeleteCollectibleUseCase {
             );
         }
 
+        // Photo rows go with the piece (ON DELETE CASCADE); their files only once that is committed.
+        java.util.Set<String> keys = new java.util.LinkedHashSet<>();
+        mediaRepository.findByCollectibleId(id).stream()
+                .map(MediaAsset::getStorageKey)
+                .filter(java.util.Objects::nonNull)
+                .forEach(keys::add);
+        // A main image stored on its own (not one of the photos) is ours to delete too.
+        storage.keyOf(item.getPrimaryImageUrl()).ifPresent(keys::add);
         collectibleRepository.deleteById(id);
+        if (!keys.isEmpty()) {
+            AfterTransaction.onCommit(() -> {
+                try {
+                    storage.delete(keys);
+                } catch (RuntimeException ex) {
+                    log.warn("Photos of deleted piece {} left in storage: {}", id, ex.getClass().getSimpleName());
+                }
+            });
+        }
     }
 }

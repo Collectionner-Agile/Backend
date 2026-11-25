@@ -16,6 +16,14 @@ public interface SpringDataAuctionRepository extends JpaRepository<AuctionJpaEnt
 
     List<AuctionJpaEntity> findByAuctioneerId(Long auctioneerId);
 
+    /** Open auctions past their deadline, oldest first: the settlement job's work. */
+    @Query("SELECT a.id FROM AuctionJpaEntity a WHERE a.isOpen = true AND a.deadline < :now ORDER BY a.deadline ASC")
+    List<Long> findExpiredOpenIds(Instant now, org.springframework.data.domain.Pageable page);
+
+    @Query("SELECT a FROM AuctionJpaEntity a WHERE a.id IN "
+            + "(SELECT b.auctionId FROM BidJpaEntity b WHERE b.bidderId = :bidderId) ORDER BY a.deadline DESC")
+    List<AuctionJpaEntity> findByBidderId(Long bidderId);
+
     List<AuctionJpaEntity> findByCommunityId(Long communityId);
 
     Optional<AuctionJpaEntity> findByCollectibleId(Long collectibleId);

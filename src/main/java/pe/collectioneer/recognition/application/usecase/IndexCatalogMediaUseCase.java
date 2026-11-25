@@ -11,6 +11,7 @@ import pe.collectioneer.recognition.domain.model.StoredMedia;
 import pe.collectioneer.recognition.domain.repository.ImageEmbeddingPort;
 import pe.collectioneer.recognition.domain.repository.MediaEmbeddingRepositoryPort;
 import pe.collectioneer.recognition.domain.service.ImageDataUri;
+import pe.collectioneer.shared.domain.MediaStoragePort;
 import pe.collectioneer.shared.domain.ServiceUnavailableException;
 
 import java.time.Duration;
@@ -35,6 +36,7 @@ public class IndexCatalogMediaUseCase {
 
     private final ImageEmbeddingPort embedder;
     private final MediaEmbeddingRepositoryPort repository;
+    private final MediaStoragePort storage;
     private final int batchSize;
     private final int maxAttempts;
 
@@ -47,11 +49,22 @@ public class IndexCatalogMediaUseCase {
             MediaEmbeddingRepositoryPort repository,
             @Value("${recognition.embeddings.indexer.batch-size:20}") int batchSize,
             @Value("${recognition.embeddings.indexer.max-attempts:5}") int maxAttempts) {
+        this(embedder, repository, null, batchSize, maxAttempts);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public IndexCatalogMediaUseCase(
+            ImageEmbeddingPort embedder,
+            MediaEmbeddingRepositoryPort repository,
+            MediaStoragePort storage,
+            @Value("${recognition.embeddings.indexer.batch-size:20}") int batchSize,
+            @Value("${recognition.embeddings.indexer.max-attempts:5}") int maxAttempts) {
         if (batchSize < 1 || maxAttempts < 1) {
             throw new IllegalStateException("recognition.embeddings.indexer batch-size and max-attempts must be positive");
         }
         this.embedder = embedder;
         this.repository = repository;
+        this.storage = storage;
         this.batchSize = batchSize;
         this.maxAttempts = maxAttempts;
     }
@@ -91,9 +104,14 @@ public class IndexCatalogMediaUseCase {
             repository.skip(item.id(), "photo no longer exists");
             return Outcome.SKIPPED;
         }
-        Optional<ImageDataUri.Image> image = ImageDataUri.decode(media.get().url());
+        Optional<ImageDataUri.Image> image;
+        try {
+            image = image(media.get());
+        } catch (ServiceUnavailableException ex) {
+            return retryOrFail(item, ex.getErrorCode());
+        }
         if (image.isEmpty()) {
-            repository.skip(item.id(), "not an uploaded image (only data: URIs are indexed)");
+            repository.skip(item.id(), "not an uploaded image (only data: URIs and our own storage are read)");
             return Outcome.SKIPPED;
         }
         String mimeType = image.get().mimeType();
@@ -117,6 +135,17 @@ public class IndexCatalogMediaUseCase {
         }
         repository.complete(item.id(), vector);
         return Outcome.DONE;
+    }
+
+    /** Inline photos are decoded; photos in our object storage are read by key, never by URL. */
+    private Optional<ImageDataUri.Image> image(StoredMedia media) {
+        if (media.storageKey() != null && storage != null && storage.remote()) {
+            String type = media.contentType() == null ? "" : media.contentType();
+            if (!type.startsWith("image/")) return Optional.empty();
+            return storage.load(media.storageKey()).filter(bytes -> bytes.length > 0)
+                    .map(bytes -> new ImageDataUri.Image(bytes, type));
+        }
+        return ImageDataUri.decode(media.url());
     }
 
     private Outcome retryOrFail(PendingEmbedding item, String error) {

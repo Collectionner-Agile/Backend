@@ -26,6 +26,7 @@ public class MediaAssetRepositoryAdapter implements MediaAssetRepositoryPort {
                 mediaAsset.getContentType(),
                 mediaAsset.getCreatedAt()
         );
+        entity.setStorageKey(mediaAsset.getStorageKey());
         MediaAssetJpaEntity saved = springDataRepo.save(entity);
         return new MediaAsset(
                 saved.getId(),
@@ -34,7 +35,8 @@ public class MediaAssetRepositoryAdapter implements MediaAssetRepositoryPort {
                 saved.getMediaName(),
                 saved.getMediaUrl(),
                 saved.getContentType(),
-                saved.getCreatedAt()
+                saved.getCreatedAt(),
+                saved.getStorageKey()
         );
     }
 
@@ -48,7 +50,8 @@ public class MediaAssetRepositoryAdapter implements MediaAssetRepositoryPort {
                         e.getMediaName(),
                         e.getMediaUrl(),
                         e.getContentType(),
-                        e.getCreatedAt()
+                        e.getCreatedAt(),
+                        e.getStorageKey()
                 ))
                 .toList();
     }

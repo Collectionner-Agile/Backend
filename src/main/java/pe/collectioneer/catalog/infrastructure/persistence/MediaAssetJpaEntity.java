@@ -29,6 +29,9 @@ public class MediaAssetJpaEntity {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
+    @Column(name = "storage_key", length = 300)
+    private String storageKey;
+
     public MediaAssetJpaEntity() {
     }
 
@@ -56,4 +59,6 @@ public class MediaAssetJpaEntity {
     public void setContentType(String contentType) { this.contentType = contentType; }
     public Instant getCreatedAt() { return createdAt; }
     public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }
+    public String getStorageKey() { return storageKey; }
+    public void setStorageKey(String storageKey) { this.storageKey = storageKey; }
 }

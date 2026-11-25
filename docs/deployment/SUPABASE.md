@@ -51,6 +51,41 @@ consent (`DELETE /api/v1/recognition/training-data`) and deleting the account de
 objects before the rows, so a Storage outage makes those requests fail and retry instead of
 leaving orphaned photos.
 
+## Catalogue photos and avatars (Storage)
+
+With `MEDIA_STORAGE_PROVIDER=supabase` new catalogue photos and avatars go to a **public**
+bucket (they are shown to everyone) instead of being stored inline as base64 in the database.
+Create the bucket first (Dashboard → Storage → New bucket, name `catalog-media`, public on). The
+service uses `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` to write; clients only read public
+URLs. A background job moves existing inline images to the bucket in batches. Deleting a piece
+deletes its photos; deleting an account deletes its avatar.
+
+| Variable | Value |
+| --- | --- |
+| `MEDIA_STORAGE_PROVIDER` | `database` (default, inline) or `supabase` |
+| `MEDIA_STORAGE_BUCKET` | `catalog-media` |
+
+## E-mail
+
+Password reset codes and auction results are e-mailed with `MAIL_PROVIDER=smtp` and any SMTP
+service (Resend, SendGrid, Amazon SES, Brevo...). STARTTLS is required. Without it
+(`none`, the default) nothing is sent and "forgot password" says so. `log` prints e-mails to the
+log and only starts with the local/dev/test profiles.
+
+| Variable | Value |
+| --- | --- |
+| `MAIL_PROVIDER` | `none`, `log` (local only) or `smtp` |
+| `MAIL_FROM` | `Collectioneer <no-reply@your-domain>` (a sender the SMTP service has verified) |
+| `SMTP_HOST` / `SMTP_PORT` | e.g. `smtp.resend.com` / `587` |
+| `SMTP_USERNAME` / `SMTP_PASSWORD` | the service's SMTP credentials (server-side secrets) |
+| `MAIL_RESET_URL` | web page that accepts `?token=` (default `$FRONTEND_URL/reset-password`) |
+
+## Auctions
+
+Expired auctions are closed every minute (`AUCTIONS_SETTLEMENT_ENABLED`, on by default): the
+highest bid wins, the seller and bidders are notified in the app and by e-mail. Safe with several
+instances (optimistic locking).
+
 ## Visual retrieval (pgvector)
 
 Migration V13 enables the `vector` extension in the `extensions` schema and creates

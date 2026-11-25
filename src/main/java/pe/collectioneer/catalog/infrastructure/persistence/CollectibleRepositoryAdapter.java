@@ -100,6 +100,50 @@ public class CollectibleRepositoryAdapter implements CollectibleRepositoryPort {
     }
 
     @Override
+    public pe.collectioneer.shared.domain.PageResult<CollectibleItem> search(
+            pe.collectioneer.catalog.domain.model.CollectibleQuery query, int page, int size) {
+        StringBuilder jpql = new StringBuilder("SELECT c FROM CollectibleJpaEntity c WHERE 1 = 1");
+        // Words come normalised; anything but [a-z0-9] is dropped so no LIKE wildcard gets in.
+        List<String> terms = query.terms().stream()
+                .filter(term -> term != null && term.matches("[a-z0-9]+"))
+                .distinct()
+                .limit(MAX_SEARCH_TERMS)
+                .toList();
+        for (int i = 0; i < terms.size(); i++) jpql.append(" AND c.searchText LIKE :t").append(i);
+        if (query.categoryId() != null) jpql.append(" AND c.categoryId = :categoryId");
+        else if (query.category() != null && !query.category().isBlank()) jpql.append(" AND LOWER(c.category) = LOWER(:category)");
+        if (query.ownerId() != null) jpql.append(" AND c.ownerId = :ownerId");
+        jpql.append(switch (query.sort()) {
+            case "value_desc" -> " ORDER BY c.value DESC, c.id DESC";
+            case "value_asc" -> " ORDER BY c.value ASC, c.id ASC";
+            case "name" -> " ORDER BY LOWER(c.name) ASC, c.id ASC";
+            default -> " ORDER BY c.createdAt DESC, c.id DESC";
+        });
+        var typed = entityManager.createQuery(jpql.toString(), CollectibleJpaEntity.class);
+        for (int i = 0; i < terms.size(); i++) typed.setParameter("t" + i, "%" + terms.get(i) + "%");
+        if (query.categoryId() != null) typed.setParameter("categoryId", query.categoryId());
+        else if (query.category() != null && !query.category().isBlank()) typed.setParameter("category", query.category().trim());
+        if (query.ownerId() != null) typed.setParameter("ownerId", query.ownerId());
+        // One extra row tells whether there is a next page without counting.
+        List<CollectibleJpaEntity> rows = typed.setFirstResult(page * size).setMaxResults(size + 1).getResultList();
+        boolean hasNext = rows.size() > size;
+        List<CollectibleItem> items = rows.stream().limit(size).map(entity -> toDomain(entity, List.of())).toList();
+        return new pe.collectioneer.shared.domain.PageResult<>(items, page, size, hasNext);
+    }
+
+    @Override
+    public List<pe.collectioneer.catalog.domain.model.CategoryStats> categoryStats(Long ownerId) {
+        var query = entityManager.createQuery("SELECT c.categoryId, COUNT(c), COALESCE(SUM(c.value), 0) "
+                + "FROM CollectibleJpaEntity c" + (ownerId == null ? "" : " WHERE c.ownerId = :ownerId")
+                + " GROUP BY c.categoryId", Object[].class);
+        if (ownerId != null) query.setParameter("ownerId", ownerId);
+        return query.getResultList().stream()
+                .map(row -> new pe.collectioneer.catalog.domain.model.CategoryStats(
+                        (Long) row[0], ((Number) row[1]).longValue(), new java.math.BigDecimal(row[2].toString())))
+                .toList();
+    }
+
+    @Override
     public List<CollectibleItem> findByIds(Collection<Long> ids) {
         if (ids.isEmpty()) return List.of();
 

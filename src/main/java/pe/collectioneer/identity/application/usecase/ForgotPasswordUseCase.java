@@ -1,6 +1,7 @@
 package pe.collectioneer.identity.application.usecase;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -9,6 +10,7 @@ import pe.collectioneer.identity.domain.model.PasswordResetToken;
 import pe.collectioneer.identity.domain.model.UserAccount;
 import pe.collectioneer.identity.domain.repository.PasswordResetTokenRepositoryPort;
 import pe.collectioneer.identity.domain.repository.UserRepositoryPort;
+import pe.collectioneer.shared.domain.PasswordResetRequested;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -31,14 +33,17 @@ public class ForgotPasswordUseCase {
 
     private final UserRepositoryPort userRepository;
     private final PasswordResetTokenRepositoryPort tokenRepository;
+    private final ApplicationEventPublisher events;
 
     public ForgotPasswordUseCase(
             UserRepositoryPort userRepository,
             PasswordResetTokenRepositoryPort tokenRepository,
-            Environment environment) {
+            Environment environment,
+            ApplicationEventPublisher events) {
         this.userRepository = userRepository;
         this.tokenRepository = tokenRepository;
         this.environment = environment;
+        this.events = events;
     }
 
     @Transactional
@@ -65,6 +70,10 @@ public class ForgotPasswordUseCase {
 
         PasswordResetToken resetToken = PasswordResetToken.create(user.getId(), tokenHash, expiresAt);
         tokenRepository.save(resetToken);
+
+        // E-mailed after commit, in the background (notification module, mail.provider).
+        events.publishEvent(new PasswordResetRequested(
+                user.getId(), user.getEmail(), user.getUsername(), user.getName(), rawToken, expiresAt));
 
         boolean developmentProfile = environment.acceptsProfiles(org.springframework.core.env.Profiles.of("local", "dev", "test"));
         if (developmentProfile && exposeResetTokenInLocal) {

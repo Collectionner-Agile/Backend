@@ -87,6 +87,12 @@ public class UserAccount {
         this.updatedAt = Instant.now();
     }
 
+    /** New profile picture address (object storage URL or inline data URI), set by the upload use case. */
+    public void changeAvatar(String avatarUrl) {
+        this.avatarUrl = avatarUrl;
+        this.updatedAt = Instant.now();
+    }
+
     public void updateProfile(String name, String bio, String location, String avatarUrl) {
         validateName(name);
         this.name = name.trim();

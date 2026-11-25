@@ -46,6 +46,16 @@ public class AuctionJpaEntity {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
+    // V14: result of the auction, set once when it closes.
+    @Column(name = "closed_at")
+    private Instant closedAt;
+
+    @Column(name = "winner_id")
+    private Long winnerId;
+
+    @Column(name = "winning_bid", precision = 12, scale = 2)
+    private BigDecimal winningBid;
+
     public AuctionJpaEntity() {
     }
 
@@ -75,6 +85,16 @@ public class AuctionJpaEntity {
         this.createdAt = createdAt;
         this.updatedAt = updatedAt;
     }
+
+    public void settlement(Instant closedAt, Long winnerId, BigDecimal winningBid) {
+        this.closedAt = closedAt;
+        this.winnerId = winnerId;
+        this.winningBid = winningBid;
+    }
+
+    public Instant getClosedAt() { return closedAt; }
+    public Long getWinnerId() { return winnerId; }
+    public BigDecimal getWinningBid() { return winningBid; }
 
     // Getters and Setters
     public Long getId() { return id; }
