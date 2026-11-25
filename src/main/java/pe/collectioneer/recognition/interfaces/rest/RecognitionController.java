@@ -5,6 +5,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -16,9 +17,13 @@ import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import pe.collectioneer.recognition.application.dto.RecognitionFeedbackRequest;
+import pe.collectioneer.recognition.application.dto.RecognitionHistoryResponse;
 import pe.collectioneer.recognition.application.dto.RecognitionResponse;
+import pe.collectioneer.recognition.application.usecase.DeleteTrainingDataUseCase;
+import pe.collectioneer.recognition.application.usecase.GetRecognitionHistoryUseCase;
 import pe.collectioneer.recognition.application.usecase.RecognizeProductUseCase;
 import pe.collectioneer.recognition.application.usecase.SubmitRecognitionFeedbackUseCase;
+import pe.collectioneer.recognition.domain.model.TrainingDataDeletion;
 import pe.collectioneer.shared.domain.BusinessRuleValidationException;
 import pe.collectioneer.shared.domain.UnsupportedContentException;
 import pe.collectioneer.shared.infrastructure.security.SecurityUtils;
@@ -34,12 +39,18 @@ public class RecognitionController {
 
     private final RecognizeProductUseCase recognizeProductUseCase;
     private final SubmitRecognitionFeedbackUseCase submitFeedbackUseCase;
+    private final GetRecognitionHistoryUseCase historyUseCase;
+    private final DeleteTrainingDataUseCase deleteTrainingDataUseCase;
 
     public RecognitionController(
             RecognizeProductUseCase recognizeProductUseCase,
-            SubmitRecognitionFeedbackUseCase submitFeedbackUseCase) {
+            SubmitRecognitionFeedbackUseCase submitFeedbackUseCase,
+            GetRecognitionHistoryUseCase historyUseCase,
+            DeleteTrainingDataUseCase deleteTrainingDataUseCase) {
         this.recognizeProductUseCase = recognizeProductUseCase;
         this.submitFeedbackUseCase = submitFeedbackUseCase;
+        this.historyUseCase = historyUseCase;
+        this.deleteTrainingDataUseCase = deleteTrainingDataUseCase;
     }
 
     @GetMapping("/status")
@@ -79,5 +90,23 @@ public class RecognitionController {
             @Valid @RequestBody RecognitionFeedbackRequest request) {
         submitFeedbackUseCase.execute(SecurityUtils.getRequiredCurrentUserId(), analysisId, request);
         return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/history")
+    @Operation(summary = "Historial de análisis propios, del más reciente al más antiguo (Autenticado)")
+    public ResponseEntity<RecognitionHistoryResponse> history(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        RecognitionHistoryResponse response = historyUseCase.execute(SecurityUtils.getRequiredCurrentUserId(), page, size);
+        return ResponseEntity.ok().header("Cache-Control", "no-store").body(response);
+    }
+
+    @DeleteMapping("/training-data")
+    @Operation(summary = "Retirar el consentimiento: borra las fotos y respuestas guardadas para entrenar (Autenticado)")
+    public ResponseEntity<Map<String, Object>> deleteTrainingData() {
+        TrainingDataDeletion deleted = deleteTrainingDataUseCase.execute(SecurityUtils.getRequiredCurrentUserId());
+        return ResponseEntity.ok(Map.of(
+                "deleted_photos", deleted.photos(),
+                "deleted_feedback", deleted.feedback()));
     }
 }

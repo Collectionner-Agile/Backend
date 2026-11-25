@@ -12,6 +12,7 @@ import pe.collectioneer.recognition.domain.repository.VisionModelPort;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -34,14 +35,16 @@ class RecognitionRecordingTest {
     RecognitionRecordingTest() {
         CollectibleRepositoryPort collectibles = mock(CollectibleRepositoryPort.class);
         AuctionRepositoryPort auctions = mock(AuctionRepositoryPort.class);
-        when(collectibles.findAll()).thenReturn(List.of());
-        when(auctions.findOpenAuctions()).thenReturn(List.of());
+        when(collectibles.findDistinctCategories()).thenReturn(List.of());
         when(vision.isConfigured()).thenReturn(true);
         when(vision.identify(any(), any(), anyList())).thenReturn(new VisualIdentification(
                 true, true, "Game Boy", "handheld", null, "Nintendo", "DMG-01",
                 List.of(), List.of(), 0.8, List.of(), List.of(), true, "gemini-test"));
-        useCase = new RecognizeProductUseCase(vision, collectibles, auctions,
-                new RecognitionRateLimiter(100, 60), new RecognitionResultCache(), recorder, 5_242_880);
+        RecognitionRateLimiter limiter = mock(RecognitionRateLimiter.class);
+        when(limiter.acquire(any())).thenReturn(new RecognitionRateLimiter.Permit(1L));
+        RecognitionResultCache cache = mock(RecognitionResultCache.class);
+        when(cache.get(any(), any())).thenReturn(Optional.empty());
+        useCase = new RecognizeProductUseCase(vision, collectibles, auctions, limiter, cache, recorder, 5_242_880);
     }
 
     @Test

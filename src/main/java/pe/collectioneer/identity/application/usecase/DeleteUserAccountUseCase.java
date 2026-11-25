@@ -1,5 +1,7 @@
 package pe.collectioneer.identity.application.usecase;
 
+import org.springframework.context.ApplicationEventPublisher;
+import pe.collectioneer.shared.domain.UserAccountDeletionRequested;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -14,10 +16,12 @@ public class DeleteUserAccountUseCase {
 
     private final UserRepositoryPort userRepository;
     private final PasswordEncoder passwordEncoder;
+    private final ApplicationEventPublisher events;
 
-    public DeleteUserAccountUseCase(UserRepositoryPort userRepository, PasswordEncoder passwordEncoder) {
+    public DeleteUserAccountUseCase(UserRepositoryPort userRepository, PasswordEncoder passwordEncoder, ApplicationEventPublisher events) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
+        this.events = events;
     }
 
     @Transactional
@@ -33,6 +37,8 @@ public class DeleteUserAccountUseCase {
                 !passwordEncoder.matches(currentPassword, user.getPasswordHash())) {
             throw new BadCredentialsException("La contraseña actual es incorrecta.");
         }
+        // Listeners delete what the ON DELETE CASCADE cannot reach (e.g. photos in object storage).
+        events.publishEvent(new UserAccountDeletionRequested(targetUserId));
         userRepository.deleteById(targetUserId);
     }
 }

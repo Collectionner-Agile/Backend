@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
+import pe.collectioneer.catalog.domain.model.SearchText;
 
 @Entity
 @Table(name = "collectibles")
@@ -62,8 +63,20 @@ public class CollectibleJpaEntity {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
+    /** Derived from name, description and category on every write; see {@link SearchText}. */
+    @Column(name = "search_text", columnDefinition = "TEXT")
+    private String searchText;
+
     public CollectibleJpaEntity() {
     }
+
+    @PrePersist
+    @PreUpdate
+    public void refreshSearchText() {
+        this.searchText = SearchText.of(name, description, category);
+    }
+
+    public String getSearchText() { return searchText; }
 
     public CollectibleJpaEntity(
             Long id,
