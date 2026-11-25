@@ -29,6 +29,39 @@ objects and must not be used as training data.
 4. Corrections from reviewers go to `data/raw/corrections/<label>/<object_id>/` and are merged
    by the same rules on the next run.
 
+## Labelled data from the mobile app
+
+Since V7 the backend records every analysis (`recognition_analyses`). It stores the
+photo (`recognition_training_images`) **only** when the user turned on "Ayudar a
+mejorar el reconocimiento" for that scan (`training_consent`). Users label scans in
+two ways:
+
+- the result screen's "¿Acertamos?" answer, sent to
+  `POST /api/v1/recognition/{analysis_id}/feedback` and kept in `recognition_feedback`
+  (one per analysis, last answer wins);
+- publishing the scanned piece (`recognitionAnalysisId` on `POST /api/v1/collectibles`),
+  which sets `recognition_analyses.published_collectible_id`.
+
+`export_training_data.py` turns these into the layout above:
+
+| Signal | Label | Tree |
+| --- | --- | --- |
+| `correct` | category of the confirmed piece (or the analysis' catalogue category) | `data/raw/<label>/` |
+| `chose_match` | category of the chosen piece | `data/raw/<label>/` |
+| `incorrect` + `corrected_category` | the corrected category | `data/raw/corrections/<label>/` |
+| `incorrect` without a category | none, skipped | |
+| published from the scan, no answer | category of the published piece | `data/raw/<label>/` |
+| implicit answers | skipped unless `--include-implicit` | |
+
+All scans of one piece by one user share a `source_id`, so `split` keeps them together.
+Deleting an account deletes its analyses, photos and feedback (`ON DELETE CASCADE`).
+
+```bash
+pip install "psycopg[binary]>=3.2"
+DATABASE_URL=postgresql://readonly@host:5432/collectioneer python export_training_data.py --out data/raw
+python prepare_dataset.py --data data/raw --out data/prepared
+```
+
 ## Commands
 
 ```bash

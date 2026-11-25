@@ -13,6 +13,7 @@ import pe.collectioneer.recognition.application.dto.RecognitionResponse;
 import pe.collectioneer.recognition.domain.model.CatalogCandidate;
 import pe.collectioneer.recognition.domain.model.CatalogMatch;
 import pe.collectioneer.recognition.domain.model.CommercialDecision;
+import pe.collectioneer.recognition.domain.model.RecognitionAnalysis;
 import pe.collectioneer.recognition.domain.model.VisualIdentification;
 import pe.collectioneer.recognition.domain.repository.VisionModelPort;
 import pe.collectioneer.recognition.domain.service.CatalogMatcher;
@@ -32,8 +33,9 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * Photo → vision model → catalogue match → commercial rules. The image lives only in memory for
- * the duration of the request; it is never persisted or logged.
+ * Photo → vision model → catalogue match → commercial rules. The conclusion is recorded so later
+ * feedback can label it; the image is never logged and is persisted only when the user gave
+ * training consent for this analysis.
  */
 @Service
 public class RecognizeProductUseCase {
@@ -45,6 +47,7 @@ public class RecognizeProductUseCase {
     private final AuctionRepositoryPort auctionRepository;
     private final RecognitionRateLimiter rateLimiter;
     private final RecognitionResultCache resultCache;
+    private final RecognitionAnalysisRecorder recorder;
     private final long maxImageBytes;
     private final Clock clock;
     private final CatalogMatcher matcher = new CatalogMatcher();
@@ -56,18 +59,25 @@ public class RecognizeProductUseCase {
             AuctionRepositoryPort auctionRepository,
             RecognitionRateLimiter rateLimiter,
             RecognitionResultCache resultCache,
+            RecognitionAnalysisRecorder recorder,
             @Value("${recognition.max-image-bytes:5242880}") long maxImageBytes) {
         this.visionModel = visionModel;
         this.collectibleRepository = collectibleRepository;
         this.auctionRepository = auctionRepository;
         this.rateLimiter = rateLimiter;
         this.resultCache = resultCache;
+        this.recorder = recorder;
         this.maxImageBytes = maxImageBytes;
         this.clock = Clock.systemUTC();
     }
 
     @Transactional(readOnly = true)
     public RecognitionResponse execute(Long userId, byte[] image, String idempotencyKey, Locale locale) {
+        return execute(userId, image, idempotencyKey, locale, false);
+    }
+
+    @Transactional(readOnly = true)
+    public RecognitionResponse execute(Long userId, byte[] image, String idempotencyKey, Locale locale, boolean trainingConsent) {
         if (idempotencyKey != null) {
             var cached = resultCache.get(userId, idempotencyKey);
             if (cached.isPresent()) return cached.get();
@@ -108,8 +118,11 @@ public class RecognizeProductUseCase {
         log.info("Recognition completed: status={} reason={} matches={} model={}",
                 decision.status(), decision.reasonCode(), matches.size(), identification.modelVersion());
 
+        UUID analysisId = UUID.randomUUID();
+        Instant analyzedAt = Instant.now(clock);
+        String purchaseStatus = decision.status().name().toLowerCase(Locale.ROOT);
         RecognitionResponse response = new RecognitionResponse(
-                UUID.randomUUID().toString(),
+                analysisId.toString(),
                 identification.detected(),
                 identification.productName(),
                 identification.category(),
@@ -122,12 +135,28 @@ public class RecognizeProductUseCase {
                 identification.ambiguities(),
                 matches.isEmpty() ? null : RecognitionResponse.Match.from(matches.get(0)),
                 matches.size() > 1 ? matches.subList(1, matches.size()).stream().map(RecognitionResponse.Match::from).toList() : List.of(),
-                decision.status().name().toLowerCase(Locale.ROOT),
+                purchaseStatus,
                 decision.reasonCode(),
                 RecognitionReasons.describe(decision.reasonCode(), locale),
                 decision.action().name().toLowerCase(Locale.ROOT),
                 identification.modelVersion(),
-                Instant.now(clock).toString());
+                analyzedAt.toString());
+        RecognitionAnalysisRecorder.recordQuietly(recorder, new RecognitionAnalysis(
+                analysisId,
+                userId,
+                identification.detected(),
+                identification.productName(),
+                identification.category(),
+                identification.catalogCategory(),
+                identification.brand(),
+                identification.model(),
+                identification.confidence(),
+                matches.isEmpty() ? null : matches.get(0).candidate().collectibleId(),
+                purchaseStatus,
+                identification.modelVersion(),
+                trainingConsent,
+                null,
+                analyzedAt), image, mimeType);
         if (idempotencyKey != null) resultCache.put(userId, idempotencyKey, response);
         return response;
     }

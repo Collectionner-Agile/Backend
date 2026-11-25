@@ -23,5 +23,13 @@ public record CreateCollectibleRequest(
 
         String category,
         Integer eraYear,
-        String primaryImageUrl
-) {}
+        String primaryImageUrl,
+
+        // Scan that proposed this piece (mobile). Linked only when it is the author's own analysis.
+        String recognitionAnalysisId
+) {
+    public CreateCollectibleRequest(Long communityId, String name, String description, Long userId, BigDecimal value,
+                                    String category, Integer eraYear, String primaryImageUrl) {
+        this(communityId, name, description, userId, value, category, eraYear, primaryImageUrl, null);
+    }
+}
