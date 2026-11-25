@@ -46,4 +46,34 @@ class OAuthEnabledConfigurationTest {
         mvc.perform(get("/api/v1/auth/oauth/start/other").param("flow", flow))
                 .andExpect(status().isBadRequest());
     }
+
+    @Test
+    void mobileStartRecordsClientAndRejectsUnknownClients() throws Exception {
+        String flow = UUID.randomUUID().toString();
+        mvc.perform(get("/api/v1/auth/oauth/start/google").param("flow", flow).param("client", "mobile"))
+                .andExpect(status().isFound())
+                .andExpect(header().string("Location", "/oauth2/authorization/google"))
+                .andExpect(request().sessionAttribute(OAuthStartController.CLIENT_SESSION_KEY, "mobile"));
+        mvc.perform(get("/api/v1/auth/oauth/start/google").param("flow", flow).param("client", "evil.example"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void mobileCallbackIsTheFixedAppSchemeAndWebStaysOnFrontend() {
+        var handler = new pe.collectioneer.identity.infrastructure.oauth.OAuthLoginSuccessHandler(
+                null, null, null, null, "http://localhost:3000");
+        var mobile = new org.springframework.mock.web.MockHttpServletRequest();
+        mobile.getSession(true).setAttribute(OAuthStartController.CLIENT_SESSION_KEY, "mobile");
+        org.junit.jupiter.api.Assertions.assertEquals("collectionner://oauth/callback", handler.callbackFor(mobile));
+        var web = new org.springframework.mock.web.MockHttpServletRequest();
+        org.junit.jupiter.api.Assertions.assertEquals(
+                "http://localhost:3000/api/auth/oauth/callback", handler.callbackFor(web));
+    }
+
+    @Test
+    void providersReportsEnabledState() throws Exception {
+        mvc.perform(get("/api/v1/auth/oauth/providers"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.google").value(true));
+    }
 }

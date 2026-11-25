@@ -1,0 +1,49 @@
+package pe.collectioneer.recognition.domain.model;
+
+import java.time.Instant;
+import java.util.Objects;
+import java.util.UUID;
+
+/**
+ * What one analysis concluded, kept so that later feedback and listings can be tied to it. The
+ * photo itself is stored separately, and only with the user's training consent.
+ */
+public record RecognitionAnalysis(
+        UUID id,
+        Long userId,
+        boolean detected,
+        String productName,
+        String category,
+        String catalogCategory,
+        String brand,
+        String model,
+        Double confidence,
+        Long matchedCollectibleId,
+        String purchaseStatus,
+        String modelVersion,
+        boolean trainingConsent,
+        Long publishedCollectibleId,
+        Instant analyzedAt
+) {
+    public RecognitionAnalysis {
+        Objects.requireNonNull(id, "id");
+        Objects.requireNonNull(userId, "userId");
+        Objects.requireNonNull(purchaseStatus, "purchaseStatus");
+        Objects.requireNonNull(analyzedAt, "analyzedAt");
+        // Model output is free text: cap it to the column sizes so recording never fails on length.
+        productName = cap(productName, 255);
+        category = cap(category, 120);
+        catalogCategory = cap(catalogCategory, 120);
+        brand = cap(brand, 120);
+        model = cap(model, 120);
+        modelVersion = cap(modelVersion, 80);
+    }
+
+    private static String cap(String value, int max) {
+        return value == null || value.length() <= max ? value : value.substring(0, max);
+    }
+
+    public boolean belongsTo(Long candidateUserId) {
+        return userId.equals(candidateUserId);
+    }
+}

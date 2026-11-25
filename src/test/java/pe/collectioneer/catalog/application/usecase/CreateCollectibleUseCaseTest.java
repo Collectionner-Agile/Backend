@@ -15,6 +15,7 @@ import pe.collectioneer.catalog.domain.model.CollectibleItem;
 import pe.collectioneer.catalog.domain.repository.CollectibleRepositoryPort;
 import pe.collectioneer.identity.domain.model.UserAccount;
 import pe.collectioneer.identity.domain.repository.UserRepositoryPort;
+import pe.collectioneer.recognition.domain.repository.RecognitionAnalysisRepositoryPort;
 import pe.collectioneer.shared.infrastructure.security.UserPrincipal;
 
 import java.math.BigDecimal;
@@ -33,11 +34,14 @@ class CreateCollectibleUseCaseTest {
     @Mock
     private UserRepositoryPort userRepository;
 
+    @Mock
+    private RecognitionAnalysisRepositoryPort recognitionAnalyses;
+
     private CreateCollectibleUseCase createCollectibleUseCase;
 
     @BeforeEach
     void setUp() {
-        createCollectibleUseCase = new CreateCollectibleUseCase(collectibleRepository, userRepository);
+        createCollectibleUseCase = new CreateCollectibleUseCase(collectibleRepository, userRepository, recognitionAnalyses);
 
         UserPrincipal principal = new UserPrincipal(15L, "art_curator", "curator@example.com", "pass", "ROLE_USER");
         UsernamePasswordAuthenticationToken auth = new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities());

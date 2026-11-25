@@ -30,6 +30,9 @@ public class OAuthLoginSuccessHandler implements AuthenticationSuccessHandler {
     private final OAuth2AuthorizedClientService clients;
     private final URI frontendCallback;
 
+    /** Fixed deep link handled only by the Collectionner app; never taken from the request. */
+    public static final String MOBILE_CALLBACK = "collectionner://oauth/callback";
+
     public OAuthLoginSuccessHandler(OAuthAccountService accounts, OAuthTicketService tickets,
                                     GitHubEmailService gitHubEmails,
                                     OAuth2AuthorizedClientService clients,
@@ -87,22 +90,24 @@ public class OAuthLoginSuccessHandler implements AuthenticationSuccessHandler {
             if (!(flowValue instanceof String flow) || !flow.matches("[0-9a-fA-F-]{36}")) {
                 throw new BadCredentialsException("Flujo OAuth no iniciado desde la interfaz");
             }
+            String callback = callbackFor(request);
             var user = accounts.resolveOrCreate(provider, subject, email, verified, name, avatar);
             String ticket = tickets.issue(user.getId());
             if (request.getSession(false) != null) request.getSession(false).invalidate();
             response.setHeader("Cache-Control", "no-store");
             response.setHeader("Referrer-Policy", "no-referrer");
             response.setStatus(HttpServletResponse.SC_SEE_OTHER);
-            response.setHeader("Location", frontendCallback + "?ticket=" + ticket + "&flow=" + flow);
+            response.setHeader("Location", callback + "?ticket=" + ticket + "&flow=" + flow);
         } catch (RuntimeException e) {
             log.warn("OAuth login rejected (provider={}, cause={})",
                     authenticatedToken == null ? "unknown" : authenticatedToken.getAuthorizedClientRegistrationId(),
                     e.getClass().getSimpleName());
+            String callback = callbackFor(request);
             if (request.getSession(false) != null) request.getSession(false).invalidate();
             response.setHeader("Cache-Control", "no-store");
             response.setHeader("Referrer-Policy", "no-referrer");
             response.setStatus(HttpServletResponse.SC_SEE_OTHER);
-            response.setHeader("Location", frontendCallback + "?error=oauth_failed");
+            response.setHeader("Location", callback + "?error=oauth_failed");
         } finally {
             if (authenticatedToken != null) {
                 try {
@@ -114,5 +119,12 @@ public class OAuthLoginSuccessHandler implements AuthenticationSuccessHandler {
                 }
             }
         }
+    }
+
+    /** Where to send the browser once the provider returns: the app deep link for flows started by the app. */
+    public String callbackFor(HttpServletRequest request) {
+        var session = request.getSession(false);
+        Object client = session == null ? null : session.getAttribute(OAuthStartController.CLIENT_SESSION_KEY);
+        return "mobile".equals(client) ? MOBILE_CALLBACK : frontendCallback.toString();
     }
 }

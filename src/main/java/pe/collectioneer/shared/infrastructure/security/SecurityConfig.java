@@ -1,5 +1,6 @@
 package pe.collectioneer.shared.infrastructure.security;
 
+import pe.collectioneer.identity.infrastructure.oauth.OAuthLoginSuccessHandler;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -137,7 +138,9 @@ public class SecurityConfig {
                                 "/api/v1/posts/**",
                                 "/collectible/*/comments",
                                 "/post/*/comments",
-                                "/collectible/*/reviews"
+                                "/collectible/*/reviews",
+                                "/api/v1/recognition/status",
+                                "/api/v1/auth/oauth/providers"
                         ).permitAll()
 
                         // Protected writes
@@ -151,11 +154,14 @@ public class SecurityConfig {
             http.oauth2Login(oauth -> oauth
                     .successHandler(oauthSuccessHandler.getObject())
                     .failureHandler((request, response, exception) -> {
+                        String callback = oauthSuccessHandler.getObject() instanceof OAuthLoginSuccessHandler handler
+                                ? handler.callbackFor(request)
+                                : frontendUrl + "/api/auth/oauth/callback";
                         if (request.getSession(false) != null) request.getSession(false).invalidate();
                         response.setHeader("Cache-Control", "no-store");
                         response.setHeader("Referrer-Policy", "no-referrer");
                         response.setStatus(HttpStatus.SEE_OTHER.value());
-                        response.setHeader("Location", frontendUrl + "/api/auth/oauth/callback?error=oauth_failed");
+                        response.setHeader("Location", callback + "?error=oauth_failed");
                     }));
         }
 
