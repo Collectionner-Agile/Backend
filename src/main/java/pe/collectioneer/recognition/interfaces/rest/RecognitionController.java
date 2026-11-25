@@ -68,6 +68,9 @@ public class RecognitionController {
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             // Opt-in from the app; without it the photo is discarded after answering.
             @RequestParam(value = "training_consent", defaultValue = "false") boolean trainingConsent,
+            // Evaluation only (administrators): raw signals and an alternative prompt. Ignored for others.
+            @RequestParam(value = "diagnostics", defaultValue = "false") boolean diagnostics,
+            @RequestParam(value = "prompt_version", required = false) String promptVersion,
             Locale locale) {
         if (idempotencyKey != null && !idempotencyKey.matches("[A-Za-z0-9_-]{8,64}")) {
             throw new BusinessRuleValidationException("Idempotency-Key no válida.", "INVALID_IDEMPOTENCY_KEY");
@@ -78,8 +81,12 @@ public class RecognitionController {
         } catch (IOException ex) {
             throw new UnsupportedContentException("No se pudo leer la imagen enviada.", "IMAGE_UNREADABLE", false);
         }
+        boolean admin = SecurityUtils.isCurrentUserAdmin();
+        RecognizeProductUseCase.EvaluationOptions options = admin
+                ? new RecognizeProductUseCase.EvaluationOptions(promptVersion, diagnostics)
+                : RecognizeProductUseCase.EvaluationOptions.NONE;
         RecognitionResponse response = recognizeProductUseCase.execute(
-                SecurityUtils.getRequiredCurrentUserId(), bytes, idempotencyKey, locale, trainingConsent);
+                SecurityUtils.getRequiredCurrentUserId(), bytes, idempotencyKey, locale, trainingConsent, options);
         return ResponseEntity.ok().header("Cache-Control", "no-store").body(response);
     }
 
