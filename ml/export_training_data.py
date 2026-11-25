@@ -1,0 +1,81 @@
+"""Export consented scans and their feedback from the backend database.
+
+    pip install "psycopg[binary]>=3.2"
+    DATABASE_URL=postgresql://user:pass@host:5432/collectioneer \
+        python export_training_data.py --out data/raw [--include-implicit] [--dry-run]
+
+Writes ``data/raw/<label>/<source_id>/<analysis_id>.jpg`` for confirmed scans and
+``data/raw/corrections/<label>/...`` for corrected ones, the layout that
+``prepare_dataset.py`` reads. Only analyses whose user gave training consent have
+a stored photo; everything else is skipped. Re-running is safe: files already
+written are left as they are. Use a read-only database role.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+from collections import Counter
+from pathlib import Path
+
+from collectioneer_ml.feedback import ScanRow, place
+
+QUERY = """
+SELECT a.id::text, a.user_id, a.training_consent, i.mime_type, a.catalog_category,
+       a.matched_collectible_id, mc.category,
+       f.verdict, COALESCE(f.implicit, FALSE), f.collectible_id, fc.category, f.corrected_category,
+       a.published_collectible_id, pc.category,
+       i.content
+FROM recognition_analyses a
+JOIN recognition_training_images i ON i.analysis_id = a.id
+LEFT JOIN recognition_feedback f ON f.analysis_id = a.id
+LEFT JOIN collectibles mc ON mc.id = a.matched_collectible_id
+LEFT JOIN collectibles fc ON fc.id = f.collectible_id
+LEFT JOIN collectibles pc ON pc.id = a.published_collectible_id
+WHERE a.training_consent
+ORDER BY a.analyzed_at
+"""
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--include-implicit", action="store_true",
+                        help="also use answers inferred from what the user did (weaker labels)")
+    parser.add_argument("--dry-run", action="store_true", help="count only, write nothing")
+    args = parser.parse_args()
+
+    url = os.environ.get("DATABASE_URL")
+    if not url:
+        print("DATABASE_URL is not set", file=sys.stderr)
+        return 1
+    try:
+        import psycopg
+    except ImportError:
+        print('psycopg is required: pip install "psycopg[binary]>=3.2"', file=sys.stderr)
+        return 1
+
+    counts: Counter[str] = Counter()
+    with psycopg.connect(url) as connection, connection.cursor(name="training_export") as cursor:
+        cursor.execute(QUERY)
+        for record in cursor:
+            row = ScanRow(*record[:14])
+            placement = place(row, include_implicit=args.include_implicit)
+            if placement is None:
+                counts["skipped_no_label"] += 1
+                continue
+            base = args.out / "corrections" if placement.correction else args.out
+            target = base / placement.label / placement.source_id / placement.filename
+            counts["corrections" if placement.correction else "confirmed"] += 1
+            if args.dry_run or target.exists():
+                continue
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(bytes(record[14]))
+    print(json.dumps(dict(counts), indent=2, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
