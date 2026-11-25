@@ -75,6 +75,20 @@ recognition:
   rate-limit:
     max-requests: ${RECOGNITION_MAX_REQUESTS_PER_WINDOW:10}
     window-minutes: ${RECOGNITION_WINDOW_MINUTES:60}
+  # Prompt sent to the vision model (v1 original, v2 phase 3 candidate). Switch only after
+  # ml/evaluate_gemini_baseline.py shows the new one is better on the golden set.
+  prompt-version: ${RECOGNITION_PROMPT_VERSION:v1}
+  # Decision thresholds. Defaults are hand-set; replace them with ml/calibrate_thresholds.py output.
+  thresholds:
+    min-confidence: ${RECOGNITION_MIN_CONFIDENCE:0.40}
+    strong-match: ${RECOGNITION_STRONG_MATCH:0.60}
+    min-margin: ${RECOGNITION_MIN_MARGIN:0.15}
+    min-match-score: ${RECOGNITION_MIN_MATCH_SCORE:0.30}
+  # Prices of the vision model (USD per million tokens) for the cost figures of the dashboard.
+  # Leave at 0 until set from the provider's current price list.
+  cost:
+    input-usd-per-million: ${RECOGNITION_COST_INPUT_USD_PER_MILLION:0}
+    output-usd-per-million: ${RECOGNITION_COST_OUTPUT_USD_PER_MILLION:0}
   # Consented training photos: 24 months, or until the user withdraws consent.
   training-retention-days: ${RECOGNITION_TRAINING_RETENTION_DAYS:730}
   training-storage:

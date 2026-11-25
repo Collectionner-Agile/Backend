@@ -130,4 +130,35 @@ class GeminiVisionAdapterTest {
         assertThatThrownBy(() -> unconfigured.identify(IMAGE, "image/jpeg", List.of()))
                 .extracting("errorCode").isEqualTo("AI_NOT_CONFIGURED");
     }
+
+    @Test
+    @DisplayName("Prompt v2 can be requested per call, is recorded, and token usage is read")
+    void promptVersionAndUsage() {
+        server.expect(requestTo(URL))
+                .andExpect(jsonPath("$.contents[0].parts[1].text").value(org.hamcrest.Matchers.containsString("possible reproduction:")))
+                .andRespond(withSuccess("""
+                        {"candidates":[{"content":{"parts":[{"text":"{\\"image_usable\\":true,\\"detected\\":true,\\"is_collectible\\":true,\\"confidence\\":0.5,\\"visible_text\\":[],\\"attributes\\":[],\\"ambiguities\\":[],\\"search_keywords\\":[]}"}]},"finishReason":"STOP"}],
+                         "usageMetadata":{"promptTokenCount":1290,"candidatesTokenCount":180,"thoughtsTokenCount":20}}
+                        """, MediaType.APPLICATION_JSON));
+
+        VisualIdentification result = adapter.identify(IMAGE, "image/jpeg", List.of(), "v2");
+
+        assertThat(result.promptVersion()).isEqualTo("v2");
+        assertThat(result.inputTokens()).isEqualTo(1290);
+        assertThat(result.outputTokens()).isEqualTo(200);
+        assertThat(adapter.promptVersion()).isEqualTo("v1");
+        assertThat(adapter.promptVersions()).containsExactly("v1", "v2");
+        server.verify();
+    }
+
+    @Test
+    @DisplayName("v1 stays the default prompt; unknown versions are refused")
+    void promptVersions() {
+        assertThat(GeminiVisionAdapter.prompt(List.of())).doesNotContain("possible reproduction:");
+        assertThat(GeminiVisionAdapter.promptV2(List.of("reloj"))).contains("set_number").contains("reloj");
+        assertThatThrownBy(() -> adapter.identify(IMAGE, "image/jpeg", List.of(), "v9"))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new GeminiVisionAdapter(RestClient.builder().build(), new ObjectMapper(), "k", "m", 1, "v9"))
+                .isInstanceOf(IllegalStateException.class);
+    }
 }

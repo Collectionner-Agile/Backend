@@ -24,8 +24,14 @@ public record RecognitionAnalysis(
         boolean trainingConsent,
         Long publishedCollectibleId,
         Instant analyzedAt,
-        String categorySlug
+        String categorySlug,
+        Telemetry telemetry
 ) {
+    /** How the analysis was produced: prompt version, vision latency and token usage (V12). */
+    public record Telemetry(String promptVersion, Integer latencyMs, Integer inputTokens, Integer outputTokens) {
+        public static final Telemetry NONE = new Telemetry(null, null, null, null);
+    }
+
     public RecognitionAnalysis {
         Objects.requireNonNull(id, "id");
         Objects.requireNonNull(userId, "userId");
@@ -38,6 +44,7 @@ public record RecognitionAnalysis(
         brand = cap(brand, 120);
         model = cap(model, 120);
         modelVersion = cap(modelVersion, 80);
+        telemetry = telemetry == null ? Telemetry.NONE : telemetry;
     }
 
     public RecognitionAnalysis(UUID id, Long userId, boolean detected, String productName, String category,
@@ -45,7 +52,16 @@ public record RecognitionAnalysis(
                                Long matchedCollectibleId, String purchaseStatus, String modelVersion,
                                boolean trainingConsent, Long publishedCollectibleId, Instant analyzedAt) {
         this(id, userId, detected, productName, category, catalogCategory, brand, model, confidence, matchedCollectibleId,
-                purchaseStatus, modelVersion, trainingConsent, publishedCollectibleId, analyzedAt, null);
+                purchaseStatus, modelVersion, trainingConsent, publishedCollectibleId, analyzedAt, null, Telemetry.NONE);
+    }
+
+    public RecognitionAnalysis(UUID id, Long userId, boolean detected, String productName, String category,
+                               String catalogCategory, String brand, String model, Double confidence,
+                               Long matchedCollectibleId, String purchaseStatus, String modelVersion,
+                               boolean trainingConsent, Long publishedCollectibleId, Instant analyzedAt,
+                               String categorySlug) {
+        this(id, userId, detected, productName, category, catalogCategory, brand, model, confidence, matchedCollectibleId,
+                purchaseStatus, modelVersion, trainingConsent, publishedCollectibleId, analyzedAt, categorySlug, Telemetry.NONE);
     }
 
     private static String cap(String value, int max) {

@@ -2,6 +2,7 @@ package pe.collectioneer.recognition.domain.service;
 
 import pe.collectioneer.recognition.domain.model.CatalogCandidate;
 import pe.collectioneer.recognition.domain.model.CatalogMatch;
+import pe.collectioneer.recognition.domain.model.RecognitionThresholds;
 import pe.collectioneer.recognition.domain.model.VisualIdentification;
 
 import java.text.Normalizer;
@@ -19,13 +20,34 @@ import java.util.Set;
  */
 public final class CatalogMatcher {
 
-    public static final double MIN_SCORE = 0.30;
+    public static final double MIN_SCORE = RecognitionThresholds.DEFAULTS.minMatchScore();
     private static final int MAX_RESULTS = 3;
     private static final Set<String> STOP_WORDS = Set.of(
             "the", "and", "for", "with", "of", "an", "in", "on", "edition", "version",
             "el", "la", "los", "las", "de", "del", "con", "en", "un", "una", "por", "para", "edicion");
 
+    private final double minScore;
+
+    public CatalogMatcher() {
+        this(MIN_SCORE);
+    }
+
+    public CatalogMatcher(double minScore) {
+        this.minScore = minScore;
+    }
+
+    /** The best (up to 3) records scoring at least the configured minimum. */
     public List<CatalogMatch> match(VisualIdentification identification, List<CatalogCandidate> catalogue) {
+        return rank(identification, catalogue, MAX_RESULTS).stream()
+                .filter(match -> match.score() >= minScore)
+                .toList();
+    }
+
+    /**
+     * Every record with a positive score, best first, ignoring the minimum: what threshold
+     * calibration needs to see (admin diagnostics), never what users are shown.
+     */
+    public List<CatalogMatch> rank(VisualIdentification identification, List<CatalogCandidate> catalogue, int limit) {
         Set<String> query = queryTokens(identification);
         if (query.isEmpty()) return List.of();
         Set<String> categoryQuery = tokens(firstNonBlank(identification.catalogCategory(), identification.category()));
@@ -33,11 +55,11 @@ public final class CatalogMatcher {
         List<CatalogMatch> matches = new ArrayList<>();
         for (CatalogCandidate candidate : catalogue) {
             double score = score(query, categoryQuery, identification.catalogCategory(), candidate);
-            if (score >= MIN_SCORE) matches.add(new CatalogMatch(candidate, round(score)));
+            if (score > 0) matches.add(new CatalogMatch(candidate, round(score)));
         }
         matches.sort(Comparator.comparingDouble(CatalogMatch::score).reversed()
                 .thenComparing(m -> m.candidate().collectibleId()));
-        return matches.size() > MAX_RESULTS ? List.copyOf(matches.subList(0, MAX_RESULTS)) : List.copyOf(matches);
+        return matches.size() > limit ? List.copyOf(matches.subList(0, limit)) : List.copyOf(matches);
     }
 
     double score(Set<String> query, Set<String> categoryQuery, CatalogCandidate candidate) {

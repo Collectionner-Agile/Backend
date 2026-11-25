@@ -20,8 +20,20 @@ public record VisualIdentification(
         List<String> ambiguities,
         List<String> searchKeywords,
         boolean imageUsable,
-        String modelVersion
+        String modelVersion,
+        // Which prompt produced this and what it cost; null when the adapter cannot tell.
+        String promptVersion,
+        Integer inputTokens,
+        Integer outputTokens
 ) {
+    public VisualIdentification(boolean detected, boolean collectible, String productName, String category,
+                                String catalogCategory, String brand, String model, List<String> visibleText,
+                                List<ProductAttribute> attributes, Double confidence, List<String> ambiguities,
+                                List<String> searchKeywords, boolean imageUsable, String modelVersion) {
+        this(detected, collectible, productName, category, catalogCategory, brand, model, visibleText, attributes,
+                confidence, ambiguities, searchKeywords, imageUsable, modelVersion, null, null, null);
+    }
+
     public VisualIdentification {
         visibleText = visibleText == null ? List.of() : List.copyOf(visibleText);
         attributes = attributes == null ? List.of() : List.copyOf(attributes);
@@ -35,6 +47,7 @@ public record VisualIdentification(
     /** Same evidence with the catalogue category replaced, e.g. by its resolved taxonomy slug. */
     public VisualIdentification withCatalogCategory(String value) {
         return new VisualIdentification(detected, collectible, productName, category, value, brand, model, visibleText,
-                attributes, confidence, ambiguities, searchKeywords, imageUsable, modelVersion);
+                attributes, confidence, ambiguities, searchKeywords, imageUsable, modelVersion, promptVersion,
+                inputTokens, outputTokens);
     }
 }

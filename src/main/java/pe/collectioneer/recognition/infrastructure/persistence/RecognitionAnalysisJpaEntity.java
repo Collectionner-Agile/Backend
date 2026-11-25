@@ -60,6 +60,19 @@ public class RecognitionAnalysisJpaEntity {
     @Column(name = "category_slug", length = 60)
     private String categorySlug;
 
+    // Telemetry (V12): which prompt ran, how long the vision call took and what it consumed.
+    @Column(name = "prompt_version", length = 40)
+    private String promptVersion;
+
+    @Column(name = "latency_ms")
+    private Integer latencyMs;
+
+    @Column(name = "input_tokens")
+    private Integer inputTokens;
+
+    @Column(name = "output_tokens")
+    private Integer outputTokens;
+
     protected RecognitionAnalysisJpaEntity() {
     }
 
@@ -67,8 +80,13 @@ public class RecognitionAnalysisJpaEntity {
                                  String catalogCategory, String brand, String model, Double confidence,
                                  Long matchedCollectibleId, String purchaseStatus, String modelVersion,
                                  boolean trainingConsent, Long publishedCollectibleId, Instant analyzedAt,
-                                 String categorySlug) {
+                                 String categorySlug, String promptVersion, Integer latencyMs,
+                                 Integer inputTokens, Integer outputTokens) {
         this.categorySlug = categorySlug;
+        this.promptVersion = promptVersion;
+        this.latencyMs = latencyMs;
+        this.inputTokens = inputTokens;
+        this.outputTokens = outputTokens;
         this.id = id;
         this.userId = userId;
         this.detected = detected;
@@ -102,6 +120,10 @@ public class RecognitionAnalysisJpaEntity {
     public Long getPublishedCollectibleId() { return publishedCollectibleId; }
     public Instant getAnalyzedAt() { return analyzedAt; }
     public String getCategorySlug() { return categorySlug; }
+    public String getPromptVersion() { return promptVersion; }
+    public Integer getLatencyMs() { return latencyMs; }
+    public Integer getInputTokens() { return inputTokens; }
+    public Integer getOutputTokens() { return outputTokens; }
 
     void setPublishedCollectibleId(Long publishedCollectibleId) {
         this.publishedCollectibleId = publishedCollectibleId;

@@ -48,7 +48,9 @@ public class RecognitionAnalysisRepositoryAdapter implements RecognitionAnalysis
         analyses.save(new RecognitionAnalysisJpaEntity(
                 a.id(), a.userId(), a.detected(), a.productName(), a.category(), a.catalogCategory(), a.brand(),
                 a.model(), a.confidence(), a.matchedCollectibleId(), a.purchaseStatus(), a.modelVersion(),
-                a.trainingConsent(), a.publishedCollectibleId(), a.analyzedAt(), a.categorySlug()));
+                a.trainingConsent(), a.publishedCollectibleId(), a.analyzedAt(), a.categorySlug(),
+                a.telemetry().promptVersion(), a.telemetry().latencyMs(), a.telemetry().inputTokens(),
+                a.telemetry().outputTokens()));
     }
 
     @Override
@@ -166,7 +168,8 @@ public class RecognitionAnalysisRepositoryAdapter implements RecognitionAnalysis
                 e.getId(), e.getUserId(), e.isDetected(), e.getProductName(), e.getCategory(),
                 e.getCatalogCategory(), e.getBrand(), e.getModel(), e.getConfidence(),
                 e.getMatchedCollectibleId(), e.getPurchaseStatus(), e.getModelVersion(),
-                e.isTrainingConsent(), e.getPublishedCollectibleId(), e.getAnalyzedAt(), e.getCategorySlug());
+                e.isTrainingConsent(), e.getPublishedCollectibleId(), e.getAnalyzedAt(), e.getCategorySlug(),
+                new RecognitionAnalysis.Telemetry(e.getPromptVersion(), e.getLatencyMs(), e.getInputTokens(), e.getOutputTokens()));
     }
 
     private static TrainingImage toDomain(RecognitionTrainingImageJpaEntity e) {
