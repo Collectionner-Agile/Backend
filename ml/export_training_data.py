@@ -2,7 +2,11 @@
 
     pip install "psycopg[binary]>=3.2"
     DATABASE_URL=postgresql://user:pass@host:5432/collectioneer \
-        python export_training_data.py --out data/raw [--include-implicit] [--dry-run]
+        python export_training_data.py --out data/raw [--include-unreviewed] [--include-implicit] [--dry-run]
+
+Labels are taxonomy slugs (``categories.slug``, V11). By default only photos a
+curator accepted or corrected (``recognition_reviews``) are exported; add
+``--include-unreviewed`` to also use raw user feedback.
 
 Writes ``data/raw/<label>/<source_id>/<analysis_id>.jpg`` for confirmed scans and
 ``data/raw/corrections/<label>/...`` for corrected ones, the layout that
@@ -29,18 +33,24 @@ from pathlib import Path
 
 from collectioneer_ml.feedback import ScanRow, place
 
+# Every *category column is a taxonomy slug; ScanRow takes the first 16 columns.
 QUERY = """
-SELECT a.id::text, a.user_id, a.training_consent, i.mime_type, a.catalog_category,
-       a.matched_collectible_id, mc.category,
-       f.verdict, COALESCE(f.implicit, FALSE), f.collectible_id, fc.category, f.corrected_category,
-       a.published_collectible_id, pc.category,
+SELECT a.id::text, a.user_id, a.training_consent, i.mime_type, a.category_slug,
+       a.matched_collectible_id, mcat.slug,
+       f.verdict, COALESCE(f.implicit, FALSE), f.collectible_id, fcat.slug, f.corrected_category_slug,
+       a.published_collectible_id, pcat.slug,
+       r.decision, r.label_slug,
        i.content, i.storage_key
 FROM recognition_analyses a
 JOIN recognition_training_images i ON i.analysis_id = a.id
 LEFT JOIN recognition_feedback f ON f.analysis_id = a.id
+LEFT JOIN recognition_reviews r ON r.analysis_id = a.id
 LEFT JOIN collectibles mc ON mc.id = a.matched_collectible_id
+LEFT JOIN categories mcat ON mcat.id = mc.category_id
 LEFT JOIN collectibles fc ON fc.id = f.collectible_id
+LEFT JOIN categories fcat ON fcat.id = fc.category_id
 LEFT JOIN collectibles pc ON pc.id = a.published_collectible_id
+LEFT JOIN categories pcat ON pcat.id = pc.category_id
 WHERE a.training_consent
 ORDER BY a.analyzed_at
 """
@@ -62,6 +72,8 @@ def download(key: str) -> bytes:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--include-unreviewed", action="store_true",
+                        help="also export photos no curator has reviewed yet, labelled by user feedback")
     parser.add_argument("--include-implicit", action="store_true",
                         help="also use answers inferred from what the user did (weaker labels)")
     parser.add_argument("--dry-run", action="store_true", help="count only, write nothing")
@@ -81,8 +93,8 @@ def main() -> int:
     with psycopg.connect(url) as connection, connection.cursor(name="training_export") as cursor:
         cursor.execute(QUERY)
         for record in cursor:
-            row = ScanRow(*record[:14])
-            placement = place(row, include_implicit=args.include_implicit)
+            row = ScanRow(*record[:16])
+            placement = place(row, include_implicit=args.include_implicit, require_review=not args.include_unreviewed)
             if placement is None:
                 counts["skipped_no_label"] += 1
                 continue
@@ -91,7 +103,7 @@ def main() -> int:
             counts["corrections" if placement.correction else "confirmed"] += 1
             if args.dry_run or target.exists():
                 continue
-            content, storage_key = record[14], record[15]
+            content, storage_key = record[16], record[17]
             data = bytes(content) if content is not None else download(storage_key)
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)

@@ -1,7 +1,7 @@
 """Transfer-learning classifier (MobileNetV3-Small) exported to TensorFlow Lite.
 
     pip install -r requirements.txt
-    python train_classifier.py --prepared data/prepared --out models/v1
+    python train_classifier.py --prepared data/prepared --out models/v1 [--golden data/golden-v1]
 
 Reads the manifest written by prepare_dataset.py, fine-tunes an ImageNet
 backbone, evaluates on the held-out test split with the shared metrics module
@@ -41,6 +41,7 @@ def main() -> None:
     parser.add_argument("--epochs", type=int, default=12)
     parser.add_argument("--fine-tune-epochs", type=int, default=6)
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--golden", type=Path, help="frozen golden set (freeze_golden.py) to also report on")
     args = parser.parse_args()
     if args.out.exists():
         raise SystemExit(f"{args.out} exists; model versions are immutable")
@@ -98,6 +99,25 @@ def main() -> None:
     predicted = [labels[int(row.argmax())] for row in probabilities]
     report = evaluate(test_truth, predicted)
 
+    golden = None
+    if args.golden:
+        golden_paths, golden_truth = load_split(args.golden / "manifest.csv", "test")
+
+        def load_image(path):
+            image = tf.io.decode_image(tf.io.read_file(path), channels=3, expand_animations=False)
+            return tf.image.resize(image, (IMAGE_SIZE, IMAGE_SIZE))
+
+        golden_ds = tf.data.Dataset.from_tensor_slices(golden_paths).map(load_image).batch(32)
+        golden_predicted = [labels[int(row.argmax())] for row in model.predict(golden_ds)]
+        golden_report = evaluate(golden_truth, golden_predicted)
+        golden = {
+            "set": str(args.golden),
+            "accuracy": golden_report.accuracy,
+            "macro_f1": golden_report.macro_f1,
+            "per_class": [vars(c) for c in golden_report.per_class],
+            "images": len(golden_paths),
+        }
+
     args.out.mkdir(parents=True)
     model.save(args.out / "model.keras")
     converter = tf.lite.TFLiteConverter.from_keras_model(model)
@@ -111,6 +131,7 @@ def main() -> None:
         "confusion": report.confusion,
         "mean_latency_ms_per_image": round(latency_ms, 2),
         "test_images": len(test_paths),
+        "golden": golden,
     }, indent=2), encoding="utf-8")
     print(json.dumps({"accuracy": report.accuracy, "macro_f1": report.macro_f1}, indent=2))
 

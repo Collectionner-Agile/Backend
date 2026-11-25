@@ -32,7 +32,7 @@ public final class CatalogMatcher {
 
         List<CatalogMatch> matches = new ArrayList<>();
         for (CatalogCandidate candidate : catalogue) {
-            double score = score(query, categoryQuery, candidate);
+            double score = score(query, categoryQuery, identification.catalogCategory(), candidate);
             if (score >= MIN_SCORE) matches.add(new CatalogMatch(candidate, round(score)));
         }
         matches.sort(Comparator.comparingDouble(CatalogMatch::score).reversed()
@@ -41,6 +41,11 @@ public final class CatalogMatcher {
     }
 
     double score(Set<String> query, Set<String> categoryQuery, CatalogCandidate candidate) {
+        return score(query, categoryQuery, null, candidate);
+    }
+
+    /** {@code categorySlug}: the taxonomy slug the model chose; equal slugs count as a category hit. */
+    double score(Set<String> query, Set<String> categoryQuery, String categorySlug, CatalogCandidate candidate) {
         Set<String> name = tokens(candidate.name());
         if (name.isEmpty()) return 0;
         Set<String> category = tokens(candidate.category());
@@ -50,7 +55,8 @@ public final class CatalogMatcher {
 
         double nameCoverage = (double) intersection(query, name) / name.size();
         double queryCoverage = (double) intersection(query, document) / query.size();
-        double categoryHit = !categoryQuery.isEmpty() && intersection(categoryQuery, category) > 0 ? 1 : 0;
+        boolean sameSlug = categorySlug != null && categorySlug.equals(candidate.categorySlug());
+        double categoryHit = sameSlug || (!categoryQuery.isEmpty() && intersection(categoryQuery, category) > 0) ? 1 : 0;
         return Math.min(1, 0.6 * nameCoverage + 0.3 * queryCoverage + 0.1 * categoryHit);
     }
 

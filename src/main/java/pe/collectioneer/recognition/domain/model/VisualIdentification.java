@@ -31,4 +31,10 @@ public record VisualIdentification(
             confidence = null;
         }
     }
+
+    /** Same evidence with the catalogue category replaced, e.g. by its resolved taxonomy slug. */
+    public VisualIdentification withCatalogCategory(String value) {
+        return new VisualIdentification(detected, collectible, productName, category, value, brand, model, visibleText,
+                attributes, confidence, ambiguities, searchKeywords, imageUsable, modelVersion);
+    }
 }

@@ -19,6 +19,9 @@ public interface TrainingImageStore {
      */
     Optional<String> put(UUID analysisId, String mimeType, byte[] content);
 
+    /** Reads a stored photo for curation; empty if it no longer exists. */
+    Optional<byte[]> load(String storageKey);
+
     /**
      * Deletes the objects. Throws {@code ServiceUnavailableException} when the storage refuses it,
      * so callers can stop before forgetting keys whose photos still exist.

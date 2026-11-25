@@ -15,6 +15,9 @@ specialised classifier that can be trained once real labelled photos exist.
 | Transfer-learning trainer + TFLite export (`train_classifier.py`) | Written, **never executed**: no dataset |
 | Gemini baseline evaluation (`evaluate_gemini_baseline.py`) | Written, **never executed**: needs `GEMINI_API_KEY` on the backend and a test split |
 | Trained model / accuracy figures | **None exist.** No percentages are claimed anywhere. |
+| Fixed taxonomy (8 slugs, `src/main/resources/taxonomy/categories-v1.json`) | Implemented (V11). Labels, Gemini's `catalog_category` and corrections use slugs |
+| Curation queue (`/api/v1/admin/recognition/review`, admins only) | Implemented (V11). Export uses only reviewed photos by default |
+| Capture check, EXIF stripping, golden set freeze/exclusion | Implemented, unit-tested (`check_capture.py`, `freeze_golden.py`, `prepare_dataset.py --exclude`) |
 
 The web and mobile catalogues ship ~10 illustrative images (some generated, see
 `frontend/docs/final-pass/ASSET_INVENTORY.md`). They are not photos of real, verified
@@ -23,8 +26,9 @@ objects and must not be used as training data.
 ## What is needed to train
 
 1. Licensed photos of real objects, with the photographer's consent for model training.
-2. Folder layout: `data/raw/<label>/<object_id>/<photo>.jpg`, where `label` is a catalogue
-   category (or collectible id) and `object_id` groups every shot of one physical object.
+2. Folder layout: `data/raw/<label>/<object_id>/<photo>.jpg`, where `label` is a taxonomy slug
+   and `object_id` groups every shot of one physical object. See `PROTOCOLO_FOTOS.md` for how
+   the team shoots, names, cleans and hands over photos, and for the third-party release form.
 3. At least 2 classes, 30 images and 5 distinct objects per class (`collectioneer_ml/dataset.py`).
 4. Corrections from reviewers go to `data/raw/corrections/<label>/<object_id>/` and are merged
    by the same rules on the next run.
@@ -42,7 +46,10 @@ two ways:
 - publishing the scanned piece (`recognitionAnalysisId` on `POST /api/v1/collectibles`),
   which sets `recognition_analyses.published_collectible_id`.
 
-`export_training_data.py` turns these into the layout above:
+Since V11 a curator reviews each consented photo (accept, correct or discard, with a
+taxonomy slug). `export_training_data.py` exports **only reviewed photos** unless
+`--include-unreviewed` is given; a review always wins over the user's own signals.
+Without a review, the signals below decide the label:
 
 | Signal | Label | Tree |
 | --- | --- | --- |
@@ -66,8 +73,10 @@ python prepare_dataset.py --data data/raw --out data/prepared
 
 ```bash
 pip install -r requirements.txt
-python prepare_dataset.py --data data/raw --out data/prepared          # exit 2 = not enough data
-python train_classifier.py --prepared data/prepared --out models/v1     # immutable version folder
+python check_capture.py --data data/raw --strip-exif --out report.md  # weekly report, removes GPS/EXIF
+python freeze_golden.py --data data/golden --out data/golden-v1        # once per golden version
+python prepare_dataset.py --data data/raw --out data/prepared --exclude data/golden-v1/manifest.csv  # exit 2 = not enough data
+python train_classifier.py --prepared data/prepared --golden data/golden-v1 --out models/v1  # immutable version folder
 python evaluate_gemini_baseline.py --prepared data/prepared --api https://<backend> --token <jwt>
 python -m unittest discover -s tests -t .
 ```

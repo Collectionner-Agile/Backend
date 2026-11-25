@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "note": "Fixed taxonomy for the catalogue and for recognition labels. Slugs are permanent: rename names and add aliases freely, but never reuse or rename a slug (it is the training label). The backend upserts this file at startup; ml/ reads it to validate datasets.",
+  "categories": [
+    {
+      "slug": "videojuego",
+      "name_es": "Videojuegos",
+      "name_en": "Video games",
+      "description": "Cartuchos, discos y juegos completos con o sin caja.",
+      "aliases": ["videojuegos retro", "video game", "juegos", "juego", "cartucho", "cartuchos", "games"]
+    },
+    {
+      "slug": "consola",
+      "name_es": "Consolas",
+      "name_en": "Consoles",
+      "description": "Consolas de sobremesa y portátiles, mandos y accesorios.",
+      "aliases": ["consolas retro", "console", "consola portatil", "handheld", "game boy"]
+    },
+    {
+      "slug": "carta-tcg",
+      "name_es": "Cartas coleccionables",
+      "name_en": "Trading cards",
+      "description": "Cartas de juegos de cartas coleccionables y deportivas, sueltas o gradeadas.",
+      "aliases": ["tcg & cartas", "tcg", "cartas", "carta", "trading card", "cartas tcg", "pokemon tcg"]
+    },
+    {
+      "slug": "lego-set",
+      "name_es": "LEGO y sets de construcción",
+      "name_en": "LEGO & building sets",
+      "description": "Sets de construcción completos o sellados.",
+      "aliases": ["lego & sets", "lego", "sets", "lego sets", "building sets"]
+    },
+    {
+      "slug": "figura",
+      "name_es": "Figuras",
+      "name_en": "Figures",
+      "description": "Figuras de acción, estatuas y vinilos de colección.",
+      "aliases": ["figuras de accion", "figura de accion", "action figures", "action figure", "estatuas"]
+    },
+    {
+      "slug": "reloj",
+      "name_es": "Relojes",
+      "name_en": "Watches",
+      "description": "Relojes de pulsera y de bolsillo.",
+      "aliases": ["relojeria vintage", "relojeria", "relojes vintage", "watch"]
+    },
+    {
+      "slug": "vinilo-disco",
+      "name_es": "Vinilos y discos",
+      "name_en": "Records",
+      "description": "Discos de vinilo, CD y casetes de música.",
+      "aliases": ["vinilos", "vinilo", "discos", "disco", "records", "vinyl", "musica"]
+    },
+    {
+      "slug": "memorabilia",
+      "name_es": "Memorabilia",
+      "name_en": "Memorabilia",
+      "description": "Autógrafos, entradas, camisetas y recuerdos de deporte, cine o música.",
+      "aliases": ["recuerdos", "autografos", "autografo", "coleccionables deportivos"]
+    }
+  ]
+}

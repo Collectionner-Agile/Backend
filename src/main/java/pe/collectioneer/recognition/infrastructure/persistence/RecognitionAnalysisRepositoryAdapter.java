@@ -29,15 +29,18 @@ public class RecognitionAnalysisRepositoryAdapter implements RecognitionAnalysis
     private final SpringDataRecognitionAnalysisRepository analyses;
     private final SpringDataRecognitionTrainingImageRepository images;
     private final SpringDataRecognitionFeedbackRepository feedback;
+    private final SpringDataRecognitionReviewRepository reviews;
     private final Clock clock = Clock.systemUTC();
 
     public RecognitionAnalysisRepositoryAdapter(
             SpringDataRecognitionAnalysisRepository analyses,
             SpringDataRecognitionTrainingImageRepository images,
-            SpringDataRecognitionFeedbackRepository feedback) {
+            SpringDataRecognitionFeedbackRepository feedback,
+            SpringDataRecognitionReviewRepository reviews) {
         this.analyses = analyses;
         this.images = images;
         this.feedback = feedback;
+        this.reviews = reviews;
     }
 
     @Override
@@ -45,7 +48,7 @@ public class RecognitionAnalysisRepositoryAdapter implements RecognitionAnalysis
         analyses.save(new RecognitionAnalysisJpaEntity(
                 a.id(), a.userId(), a.detected(), a.productName(), a.category(), a.catalogCategory(), a.brand(),
                 a.model(), a.confidence(), a.matchedCollectibleId(), a.purchaseStatus(), a.modelVersion(),
-                a.trainingConsent(), a.publishedCollectibleId(), a.analyzedAt()));
+                a.trainingConsent(), a.publishedCollectibleId(), a.analyzedAt(), a.categorySlug()));
     }
 
     @Override
@@ -69,7 +72,7 @@ public class RecognitionAnalysisRepositoryAdapter implements RecognitionAnalysis
         // Primary key is the analysis id, so save() replaces an earlier answer.
         feedback.save(new RecognitionFeedbackJpaEntity(
                 f.analysisId(), f.verdict().wire(), f.collectibleId(), f.correctedName(), f.correctedCategory(),
-                f.implicit(), f.submittedAt()));
+                f.implicit(), f.submittedAt(), f.correctedCategorySlug()));
     }
 
     @Override
@@ -121,6 +124,8 @@ public class RecognitionAnalysisRepositoryAdapter implements RecognitionAnalysis
     public TrainingDataDeletion deleteTrainingDataByUser(Long userId) {
         int photos = images.deleteByUser(userId);
         int answers = feedback.deleteByUser(userId);
+        // Curators' labels of those photos describe data that no longer exists.
+        reviews.deleteByUser(userId);
         analyses.withdrawConsent(userId);
         return new TrainingDataDeletion(photos, answers);
     }
@@ -161,7 +166,7 @@ public class RecognitionAnalysisRepositoryAdapter implements RecognitionAnalysis
                 e.getId(), e.getUserId(), e.isDetected(), e.getProductName(), e.getCategory(),
                 e.getCatalogCategory(), e.getBrand(), e.getModel(), e.getConfidence(),
                 e.getMatchedCollectibleId(), e.getPurchaseStatus(), e.getModelVersion(),
-                e.isTrainingConsent(), e.getPublishedCollectibleId(), e.getAnalyzedAt());
+                e.isTrainingConsent(), e.getPublishedCollectibleId(), e.getAnalyzedAt(), e.getCategorySlug());
     }
 
     private static TrainingImage toDomain(RecognitionTrainingImageJpaEntity e) {
@@ -173,6 +178,6 @@ public class RecognitionAnalysisRepositoryAdapter implements RecognitionAnalysis
                 e.getAnalysisId(),
                 FeedbackVerdict.fromWire(e.getVerdict()).orElseThrow(),
                 e.getCollectibleId(), e.getCorrectedName(), e.getCorrectedCategory(), e.isImplicit(),
-                e.getSubmittedAt());
+                e.getSubmittedAt(), e.getCorrectedCategorySlug());
     }
 }

@@ -16,6 +16,9 @@ public interface CollectibleRepositoryPort {
      */
     List<CollectibleItem> findSearchCandidates(Collection<String> tokens, int limit);
 
+    /** Taxonomy slug of each piece that has one; pieces without a mapped category are absent. */
+    java.util.Map<Long, String> findCategorySlugs(Collection<Long> collectibleIds);
+
     CollectibleItem save(CollectibleItem collectible);
     Optional<CollectibleItem> findById(Long id);
     List<CollectibleItem> findAll();

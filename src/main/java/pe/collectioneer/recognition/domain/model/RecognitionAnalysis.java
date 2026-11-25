@@ -23,7 +23,8 @@ public record RecognitionAnalysis(
         String modelVersion,
         boolean trainingConsent,
         Long publishedCollectibleId,
-        Instant analyzedAt
+        Instant analyzedAt,
+        String categorySlug
 ) {
     public RecognitionAnalysis {
         Objects.requireNonNull(id, "id");
@@ -37,6 +38,14 @@ public record RecognitionAnalysis(
         brand = cap(brand, 120);
         model = cap(model, 120);
         modelVersion = cap(modelVersion, 80);
+    }
+
+    public RecognitionAnalysis(UUID id, Long userId, boolean detected, String productName, String category,
+                               String catalogCategory, String brand, String model, Double confidence,
+                               Long matchedCollectibleId, String purchaseStatus, String modelVersion,
+                               boolean trainingConsent, Long publishedCollectibleId, Instant analyzedAt) {
+        this(id, userId, detected, productName, category, catalogCategory, brand, model, confidence, matchedCollectibleId,
+                purchaseStatus, modelVersion, trainingConsent, publishedCollectibleId, analyzedAt, null);
     }
 
     private static String cap(String value, int max) {

@@ -32,7 +32,9 @@ public record RecognitionResponse(
         String reason,
         @JsonProperty("suggested_action") String suggestedAction,
         @JsonProperty("model_version") String modelVersion,
-        @JsonProperty("analyzed_at") String analyzedAt
+        @JsonProperty("analyzed_at") String analyzedAt,
+        // Taxonomy slug of catalog_category (GET /api/v1/categories); null when it maps to none.
+        @JsonProperty("category_slug") String categorySlug
 ) {
 
     public record Match(

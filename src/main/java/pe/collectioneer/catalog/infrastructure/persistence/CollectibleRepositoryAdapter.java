@@ -4,9 +4,11 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.Query;
 import org.springframework.stereotype.Component;
+import pe.collectioneer.catalog.domain.model.Category;
 import pe.collectioneer.catalog.domain.model.CollectibleItem;
 import pe.collectioneer.catalog.domain.model.MediaAsset;
 import pe.collectioneer.catalog.domain.model.RatingStats;
+import pe.collectioneer.catalog.domain.repository.CategoryRepositoryPort;
 import pe.collectioneer.catalog.domain.repository.CollectibleRepositoryPort;
 
 import java.math.BigDecimal;
@@ -26,20 +28,25 @@ public class CollectibleRepositoryAdapter implements CollectibleRepositoryPort {
 
     private final SpringDataCollectibleRepository springDataRepo;
     private final SpringDataMediaAssetRepository mediaRepo;
+    private final CategoryRepositoryPort categories;
 
     @PersistenceContext
     private EntityManager entityManager;
 
     public CollectibleRepositoryAdapter(
             SpringDataCollectibleRepository springDataRepo,
-            SpringDataMediaAssetRepository mediaRepo) {
+            SpringDataMediaAssetRepository mediaRepo,
+            CategoryRepositoryPort categories) {
         this.springDataRepo = springDataRepo;
         this.mediaRepo = mediaRepo;
+        this.categories = categories;
     }
 
     @Override
     public CollectibleItem save(CollectibleItem collectible) {
         CollectibleJpaEntity entity = toEntity(collectible);
+        // The free-text category stays as typed; the taxonomy link follows it on every save.
+        entity.setCategoryId(categories.resolver().resolve(collectible.getCategory()).map(Category::id).orElse(null));
         CollectibleJpaEntity saved = springDataRepo.save(entity);
         return toDomain(saved);
     }
@@ -98,6 +105,16 @@ public class CollectibleRepositoryAdapter implements CollectibleRepositoryPort {
                 .filter(entity -> entity != null)
                 .map(entity -> toDomain(entity, List.of()))
                 .toList();
+    }
+
+    @Override
+    public Map<Long, String> findCategorySlugs(Collection<Long> collectibleIds) {
+        if (collectibleIds.isEmpty()) return Map.of();
+        Map<Long, String> slugs = new java.util.HashMap<>();
+        for (Object[] row : springDataRepo.findCategorySlugs(collectibleIds)) {
+            slugs.put(((Number) row[0]).longValue(), (String) row[1]);
+        }
+        return slugs;
     }
 
     @Override

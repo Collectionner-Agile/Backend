@@ -17,7 +17,8 @@ public record RecognitionFeedback(
         String correctedName,
         String correctedCategory,
         boolean implicit,
-        Instant submittedAt
+        Instant submittedAt,
+        String correctedCategorySlug
 ) {
     public static final int MAX_NAME_LENGTH = 255;
     public static final int MAX_CATEGORY_LENGTH = 120;
@@ -32,10 +33,16 @@ public record RecognitionFeedback(
             throw new BusinessRuleValidationException(
                     "Indica la pieza del catálogo elegida.", "FEEDBACK_COLLECTIBLE_REQUIRED");
         }
-        if (verdict != FeedbackVerdict.INCORRECT && (correctedName != null || correctedCategory != null)) {
+        if (correctedCategorySlug != null && correctedCategorySlug.isBlank()) correctedCategorySlug = null;
+        if (verdict != FeedbackVerdict.INCORRECT && (correctedName != null || correctedCategory != null || correctedCategorySlug != null)) {
             throw new BusinessRuleValidationException(
                     "Solo una respuesta 'incorrect' puede llevar correcciones.", "FEEDBACK_CORRECTION_NOT_ALLOWED");
         }
+    }
+
+    public RecognitionFeedback(UUID analysisId, FeedbackVerdict verdict, Long collectibleId, String correctedName,
+                               String correctedCategory, boolean implicit, Instant submittedAt) {
+        this(analysisId, verdict, collectibleId, correctedName, correctedCategory, implicit, submittedAt, null);
     }
 
     private static String clean(String value, int maxLength, String field) {

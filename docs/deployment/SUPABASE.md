@@ -51,6 +51,18 @@ consent (`DELETE /api/v1/recognition/training-data`) and deleting the account de
 objects before the rows, so a Storage outage makes those requests fail and retry instead of
 leaving orphaned photos.
 
+## Curators (recognition review queue)
+
+The curation endpoints (`/api/v1/admin/recognition/**`) require `ROLE_ADMIN`. There is no
+endpoint to grant it; a project owner runs, in the SQL editor:
+
+```sql
+UPDATE users SET role = 'ROLE_ADMIN' WHERE email = '<curator email>';
+```
+
+The role is read from the database on every request, so it takes effect immediately and is
+revoked the same way (`ROLE_USER`). Every photo a curator opens is logged with their user id.
+
 ## API documentation
 
 The backend container is not deployed yet. Once deployed at `<backend-origin>`, publish and verify:
