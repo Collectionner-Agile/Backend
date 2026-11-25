@@ -96,6 +96,11 @@ public class CollectibleRepositoryAdapter implements CollectibleRepositoryPort {
         List<Long> ids = ((List<?>) query.getResultList()).stream()
                 .map(id -> ((Number) id).longValue())
                 .toList();
+        return findByIds(ids);
+    }
+
+    @Override
+    public List<CollectibleItem> findByIds(Collection<Long> ids) {
         if (ids.isEmpty()) return List.of();
 
         Map<Long, CollectibleJpaEntity> byId = springDataRepo.findAllById(ids).stream()

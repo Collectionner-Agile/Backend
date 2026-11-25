@@ -2,6 +2,8 @@ package pe.collectioneer.recognition.domain.service;
 
 import pe.collectioneer.recognition.domain.model.CatalogCandidate;
 import pe.collectioneer.recognition.domain.model.CatalogMatch;
+import pe.collectioneer.recognition.domain.model.MatchSignals;
+import pe.collectioneer.recognition.domain.model.MatchWeights;
 import pe.collectioneer.recognition.domain.model.RecognitionThresholds;
 import pe.collectioneer.recognition.domain.model.VisualIdentification;
 
@@ -12,33 +14,64 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 /**
- * Lexical matcher between what a vision model read from a photo and catalogue records.
- * Deterministic and explainable on purpose: it only ranks records, it never decides a sale.
+ * Matcher between a photo and catalogue records. Deterministic and explainable on purpose: it only
+ * ranks records, it never decides a sale.
+ *
+ * <p>Two signals since plan phase 4: what the vision model <em>read</em> (word overlap with the
+ * record) and, when visual search ran, how close the photo is to the record's own photos
+ * (embedding similarity). {@link MatchWeights} blends them with the category hit. Without visual
+ * similarities the score is exactly the original text-only one, so the calibrated thresholds stay
+ * valid whenever visual search is off or fails for a photo.
  */
 public final class CatalogMatcher {
 
     public static final double MIN_SCORE = RecognitionThresholds.DEFAULTS.minMatchScore();
     private static final int MAX_RESULTS = 3;
+    /** Share of the text score that comes from name coverage vs. coverage of what was read. */
+    private static final double NAME = 0.6;
+    private static final double QUERY = 0.3;
     private static final Set<String> STOP_WORDS = Set.of(
             "the", "and", "for", "with", "of", "an", "in", "on", "edition", "version",
             "el", "la", "los", "las", "de", "del", "con", "en", "un", "una", "por", "para", "edicion");
 
     private final double minScore;
+    private final MatchWeights weights;
 
     public CatalogMatcher() {
         this(MIN_SCORE);
     }
 
     public CatalogMatcher(double minScore) {
+        this(minScore, MatchWeights.LEXICAL_ONLY);
+    }
+
+    /** {@code weights} applies when visual similarities are given; otherwise the text-only blend does. */
+    public CatalogMatcher(double minScore, MatchWeights weights) {
         this.minScore = minScore;
+        this.weights = weights;
+    }
+
+    public MatchWeights weights() {
+        return weights;
     }
 
     /** The best (up to 3) records scoring at least the configured minimum. */
     public List<CatalogMatch> match(VisualIdentification identification, List<CatalogCandidate> catalogue) {
-        return rank(identification, catalogue, MAX_RESULTS).stream()
+        return match(identification, catalogue, Map.of());
+    }
+
+    /**
+     * Same, blending in {@code visualSimilarity}: collectible id → cosine similarity of its closest
+     * photo. Records absent from the map count as visually unrelated (0). An empty map means visual
+     * search did not run, and the text-only blend applies.
+     */
+    public List<CatalogMatch> match(VisualIdentification identification, List<CatalogCandidate> catalogue,
+                                    Map<Long, Double> visualSimilarity) {
+        return rank(identification, catalogue, visualSimilarity, MAX_RESULTS).stream()
                 .filter(match -> match.score() >= minScore)
                 .toList();
     }
@@ -48,38 +81,81 @@ public final class CatalogMatcher {
      * calibration needs to see (admin diagnostics), never what users are shown.
      */
     public List<CatalogMatch> rank(VisualIdentification identification, List<CatalogCandidate> catalogue, int limit) {
-        Set<String> query = queryTokens(identification);
-        if (query.isEmpty()) return List.of();
-        Set<String> categoryQuery = tokens(firstNonBlank(identification.catalogCategory(), identification.category()));
+        return rank(identification, catalogue, Map.of(), limit);
+    }
 
+    public List<CatalogMatch> rank(VisualIdentification identification, List<CatalogCandidate> catalogue,
+                                   Map<Long, Double> visualSimilarity, int limit) {
+        boolean visual = visualSimilarity != null && !visualSimilarity.isEmpty() && weights.usesVisual();
+        Set<String> query = queryTokens(identification);
+        if (query.isEmpty() && !visual) return List.of();
+        Set<String> categoryQuery = tokens(firstNonBlank(identification.catalogCategory(), identification.category()));
         List<CatalogMatch> matches = new ArrayList<>();
         for (CatalogCandidate candidate : catalogue) {
-            double score = score(query, categoryQuery, identification.catalogCategory(), candidate);
-            if (score > 0) matches.add(new CatalogMatch(candidate, round(score)));
+            Parts parts = parts(query, categoryQuery, identification.catalogCategory(), candidate,
+                    visual ? visualSimilarity.getOrDefault(candidate.collectibleId(), 0d) : null);
+            double score = visual ? parts.hybrid(weights) : parts.textOnly();
+            if (score > 0) matches.add(new CatalogMatch(candidate, round(score), parts.signals()));
         }
         matches.sort(Comparator.comparingDouble(CatalogMatch::score).reversed()
                 .thenComparing(m -> m.candidate().collectibleId()));
         return matches.size() > limit ? List.copyOf(matches.subList(0, limit)) : List.copyOf(matches);
     }
 
+    /** Text-only score (no visual signal), as before phase 4. */
     double score(Set<String> query, Set<String> categoryQuery, CatalogCandidate candidate) {
         return score(query, categoryQuery, null, candidate);
     }
 
     /** {@code categorySlug}: the taxonomy slug the model chose; equal slugs count as a category hit. */
     double score(Set<String> query, Set<String> categoryQuery, String categorySlug, CatalogCandidate candidate) {
-        Set<String> name = tokens(candidate.name());
-        if (name.isEmpty()) return 0;
-        Set<String> category = tokens(candidate.category());
-        Set<String> document = new HashSet<>(name);
-        document.addAll(tokens(candidate.description()));
-        document.addAll(category);
+        return parts(query, categoryQuery, categorySlug, candidate, null).textOnly();
+    }
 
-        double nameCoverage = (double) intersection(query, name) / name.size();
-        double queryCoverage = (double) intersection(query, document) / query.size();
+    /**
+     * Raw parts of a score. {@code text} is name and query coverage weighted 0.6/0.3, in [0, 0.9];
+     * the text-only score adds 0.1 for the category with the same arithmetic as before phase 4, so
+     * calibrated thresholds see identical numbers.
+     */
+    private record Parts(double text, double category, Double visual) {
+        double textOnly() {
+            return Math.min(1, text + 0.1 * category);
+        }
+
+        double hybrid(MatchWeights weights) {
+            double similarity = visual == null ? 0 : Math.max(0, visual);
+            return Math.min(1, weights.visual() * similarity
+                    + weights.lexical() * lexical()
+                    + weights.category() * category);
+        }
+
+        double lexical() {
+            return text / (NAME + QUERY);
+        }
+
+        MatchSignals signals() {
+            return new MatchSignals(visual == null ? null : round(Math.max(0, visual)), round(lexical()), category);
+        }
+    }
+
+    private static Parts parts(Set<String> query, Set<String> categoryQuery, String categorySlug,
+                               CatalogCandidate candidate, Double visual) {
+        Set<String> name = tokens(candidate.name());
+        // A record without a usable name is never a text match (as before phase 4).
+        if (name.isEmpty()) return new Parts(0, 0, visual);
+        Set<String> category = tokens(candidate.category());
+        double text = 0;
+        if (!query.isEmpty()) {
+            Set<String> document = new HashSet<>(name);
+            document.addAll(tokens(candidate.description()));
+            document.addAll(category);
+            double nameCoverage = (double) intersection(query, name) / name.size();
+            double queryCoverage = (double) intersection(query, document) / query.size();
+            text = NAME * nameCoverage + QUERY * queryCoverage;
+        }
         boolean sameSlug = categorySlug != null && categorySlug.equals(candidate.categorySlug());
         double categoryHit = sameSlug || (!categoryQuery.isEmpty() && intersection(categoryQuery, category) > 0) ? 1 : 0;
-        return Math.min(1, 0.6 * nameCoverage + 0.3 * queryCoverage + 0.1 * categoryHit);
+        return new Parts(text, categoryHit, visual);
     }
 
     public static Set<String> queryTokens(VisualIdentification identification) {

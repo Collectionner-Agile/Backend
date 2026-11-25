@@ -89,6 +89,31 @@ recognition:
   cost:
     input-usd-per-million: ${RECOGNITION_COST_INPUT_USD_PER_MILLION:0}
     output-usd-per-million: ${RECOGNITION_COST_OUTPUT_USD_PER_MILLION:0}
+  # Visual retrieval (plan phase 4, ADR 0005). With provider "none" recognition is text-only, as
+  # before. "gemini" reuses GEMINI_API_KEY; "http" calls a self-hosted service (ml/embedding_server.py).
+  # Vectors have 768 dimensions (migration V13); the database needs pgvector.
+  embeddings:
+    provider: ${RECOGNITION_EMBEDDINGS_PROVIDER:none}
+    model: ${RECOGNITION_EMBEDDINGS_MODEL:gemini-embedding-2}
+    timeout-seconds: ${RECOGNITION_EMBEDDINGS_TIMEOUT_SECONDS:10}
+    http:
+      url: ${RECOGNITION_EMBEDDINGS_URL:}
+      token: ${RECOGNITION_EMBEDDINGS_TOKEN:}
+    # Background indexing of catalogue photos: new uploads and the existing catalogue.
+    indexer:
+      enabled: ${RECOGNITION_EMBEDDINGS_INDEXER:true}
+      poll-ms: ${RECOGNITION_EMBEDDINGS_POLL_MS:30000}
+      batch-size: ${RECOGNITION_EMBEDDINGS_BATCH_SIZE:20}
+      max-attempts: ${RECOGNITION_EMBEDDINGS_MAX_ATTEMPTS:5}
+  # Blend of the hybrid matcher when visual search runs; must add up to 1. Provisional values:
+  # replace them with ml/tune_hybrid.py output, then recalibrate the thresholds above.
+  hybrid:
+    visual-weight: ${RECOGNITION_HYBRID_VISUAL:0.5}
+    lexical-weight: ${RECOGNITION_HYBRID_LEXICAL:0.4}
+    category-weight: ${RECOGNITION_HYBRID_CATEGORY:0.1}
+    neighbours: ${RECOGNITION_HYBRID_NEIGHBOURS:20}
+    # Extra wait for visual search after the vision call returns; then text-only.
+    await-ms: ${RECOGNITION_HYBRID_AWAIT_MS:3000}
   # Consented training photos: 24 months, or until the user withdraws consent.
   training-retention-days: ${RECOGNITION_TRAINING_RETENTION_DAYS:730}
   training-storage:

@@ -1,0 +1,6 @@
+# Only for local checkpoints: benchmark_embeddings.py --provider hf and embedding_server.py.
+# The gemini and http providers use the standard library.
+torch>=2.5,<3
+transformers>=4.48,<6
+pillow>=11,<13
+sentencepiece>=0.2  # SigLIP tokenizer, loaded with its processor

@@ -16,6 +16,11 @@ public interface CollectibleRepositoryPort {
      */
     List<CollectibleItem> findSearchCandidates(Collection<String> tokens, int limit);
 
+    /** The pieces with these ids that exist, in the given order. Media is not loaded. */
+    default List<CollectibleItem> findByIds(Collection<Long> ids) {
+        return ids.stream().map(this::findById).flatMap(Optional::stream).toList();
+    }
+
     /** Taxonomy slug of each piece that has one; pieces without a mapped category are absent. */
     java.util.Map<Long, String> findCategorySlugs(Collection<Long> collectibleIds);
 

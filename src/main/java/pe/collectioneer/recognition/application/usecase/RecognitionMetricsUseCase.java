@@ -74,7 +74,8 @@ public class RecognitionMetricsUseCase {
                 group(rows, row -> week(row.analyzedAt()), costConfigured, Comparator.naturalOrder()),
                 group(rows, row -> row.categorySlug() == null ? "(none)" : row.categorySlug(), costConfigured,
                         Comparator.naturalOrder()),
-                group(rows, row -> nullToDash(row.modelVersion()) + " · " + nullToDash(row.promptVersion()), costConfigured,
+                group(rows, row -> nullToDash(row.modelVersion()) + " · " + nullToDash(row.promptVersion())
+                        + (row.visualModel() == null ? "" : " · " + row.visualModel()), costConfigured,
                         Comparator.naturalOrder()));
     }
 

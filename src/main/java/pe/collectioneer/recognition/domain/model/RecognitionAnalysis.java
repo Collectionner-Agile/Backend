@@ -27,9 +27,17 @@ public record RecognitionAnalysis(
         String categorySlug,
         Telemetry telemetry
 ) {
-    /** How the analysis was produced: prompt version, vision latency and token usage (V12). */
-    public record Telemetry(String promptVersion, Integer latencyMs, Integer inputTokens, Integer outputTokens) {
-        public static final Telemetry NONE = new Telemetry(null, null, null, null);
+    /**
+     * How the analysis was produced: prompt version, vision latency and token usage (V12), and the
+     * image embedding model whose visual search took part in the match (V13; null = text only).
+     */
+    public record Telemetry(String promptVersion, Integer latencyMs, Integer inputTokens, Integer outputTokens,
+                            String visualModel) {
+        public static final Telemetry NONE = new Telemetry(null, null, null, null, null);
+
+        public Telemetry(String promptVersion, Integer latencyMs, Integer inputTokens, Integer outputTokens) {
+            this(promptVersion, latencyMs, inputTokens, outputTokens, null);
+        }
     }
 
     public RecognitionAnalysis {

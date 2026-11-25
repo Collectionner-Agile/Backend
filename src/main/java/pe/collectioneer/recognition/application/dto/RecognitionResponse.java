@@ -4,6 +4,8 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import pe.collectioneer.recognition.domain.model.RecognitionThresholds;
 import pe.collectioneer.recognition.domain.model.CatalogMatch;
+import pe.collectioneer.recognition.domain.model.MatchSignals;
+import pe.collectioneer.recognition.domain.model.MatchWeights;
 import pe.collectioneer.recognition.domain.model.ProductAttribute;
 
 import java.util.LinkedHashMap;
@@ -56,8 +58,30 @@ public record RecognitionResponse(
             @JsonProperty("is_collectible") boolean collectible,
             @JsonProperty("shortlist_size") int shortlistSize,
             Thresholds thresholds,
-            List<Candidate> candidates
+            List<Candidate> candidates,
+            // Phase 4: how the visual search went and the blend the candidates were scored with.
+            @JsonProperty("visual_search") VisualSearch visualSearch,
+            Weights weights
     ) {
+    }
+
+    /**
+     * @param status     disabled, unavailable, unsupported_type, used, error or timeout
+     * @param neighbours catalogue pieces it returned (0 unless used)
+     */
+    public record VisualSearch(
+            String status,
+            String model,
+            @JsonProperty("latency_ms") Integer latencyMs,
+            int neighbours,
+            String error
+    ) {
+    }
+
+    public record Weights(double visual, double lexical, double category) {
+        public static Weights from(MatchWeights w) {
+            return new Weights(w.visual(), w.lexical(), w.category());
+        }
     }
 
     public record Thresholds(
@@ -71,16 +95,27 @@ public record RecognitionResponse(
         }
     }
 
-    /** A ranked record before the minimum score is applied. */
+    /**
+     * A ranked record before the minimum score is applied, with the parts of its score so
+     * ml/tune_hybrid.py can try other weights offline: {@code visual} (null when visual search did
+     * not run), {@code lexical} and {@code category} (see MatchSignals).
+     */
     public record Candidate(
             @JsonProperty("collectible_id") Long collectibleId,
             String name,
             @JsonProperty("category_slug") String categorySlug,
-            double score
+            double score,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Double visual,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Double lexical,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Double category
     ) {
         public static Candidate from(CatalogMatch match) {
+            MatchSignals signals = match.signals();
             return new Candidate(match.candidate().collectibleId(), match.candidate().name(),
-                    match.candidate().categorySlug(), match.score());
+                    match.candidate().categorySlug(), match.score(),
+                    signals == null ? null : signals.visual(),
+                    signals == null ? null : signals.lexical(),
+                    signals == null ? null : signals.category());
         }
     }
 

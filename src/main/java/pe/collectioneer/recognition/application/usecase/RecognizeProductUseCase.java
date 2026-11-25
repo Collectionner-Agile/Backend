@@ -16,6 +16,7 @@ import pe.collectioneer.recognition.application.dto.RecognitionResponse;
 import pe.collectioneer.recognition.domain.model.CatalogCandidate;
 import pe.collectioneer.recognition.domain.model.CatalogMatch;
 import pe.collectioneer.recognition.domain.model.CommercialDecision;
+import pe.collectioneer.recognition.domain.model.MatchWeights;
 import pe.collectioneer.recognition.domain.model.RecognitionAnalysis;
 import pe.collectioneer.recognition.domain.model.RecognitionThresholds;
 import pe.collectioneer.recognition.domain.model.VisualIdentification;
@@ -29,7 +30,9 @@ import pe.collectioneer.shared.domain.UnsupportedContentException;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -64,14 +67,18 @@ public class RecognizeProductUseCase {
     private final RecognitionThresholds thresholds;
     private final CatalogMatcher matcher;
     private final CommercialRules rules;
+    private final VisualCatalogSearch visualSearch;
 
     /** What an administrator may ask for when evaluating; ignored for everyone else (controller). */
     public record EvaluationOptions(String promptVersion, boolean diagnostics) {
         public static final EvaluationOptions NONE = new EvaluationOptions(null, false);
     }
 
-    /** How many unfiltered candidates diagnostics report. */
-    static final int DIAGNOSTIC_CANDIDATES = 5;
+    /**
+     * How many unfiltered candidates diagnostics report: enough that re-weighting the signals
+     * offline (ml/tune_hybrid.py) still finds every piece that could reach the top 3.
+     */
+    static final int DIAGNOSTIC_CANDIDATES = 25;
 
     @Autowired
     public RecognizeProductUseCase(
@@ -86,9 +93,14 @@ public class RecognizeProductUseCase {
             @Value("${recognition.thresholds.min-confidence:0.40}") double minConfidence,
             @Value("${recognition.thresholds.strong-match:0.60}") double strongMatch,
             @Value("${recognition.thresholds.min-margin:0.15}") double minMargin,
-            @Value("${recognition.thresholds.min-match-score:0.30}") double minMatchScore) {
+            @Value("${recognition.thresholds.min-match-score:0.30}") double minMatchScore,
+            VisualCatalogSearch visualSearch,
+            @Value("${recognition.hybrid.visual-weight:0.5}") double visualWeight,
+            @Value("${recognition.hybrid.lexical-weight:0.4}") double lexicalWeight,
+            @Value("${recognition.hybrid.category-weight:0.1}") double categoryWeight) {
         this(visionModel, collectibleRepository, categoryRepository, auctionRepository, rateLimiter, resultCache, recorder,
-                maxImageBytes, new RecognitionThresholds(minConfidence, strongMatch, minMargin, minMatchScore));
+                maxImageBytes, new RecognitionThresholds(minConfidence, strongMatch, minMargin, minMatchScore),
+                visualSearch, new MatchWeights(visualWeight, lexicalWeight, categoryWeight));
     }
 
     public RecognizeProductUseCase(
@@ -114,9 +126,26 @@ public class RecognizeProductUseCase {
             RecognitionAnalysisRecorder recorder,
             long maxImageBytes,
             RecognitionThresholds thresholds) {
+        this(visionModel, collectibleRepository, categoryRepository, auctionRepository, rateLimiter, resultCache, recorder,
+                maxImageBytes, thresholds, VisualCatalogSearch.disabled(), MatchWeights.PROVISIONAL_HYBRID);
+    }
+
+    RecognizeProductUseCase(
+            VisionModelPort visionModel,
+            CollectibleRepositoryPort collectibleRepository,
+            CategoryRepositoryPort categoryRepository,
+            AuctionRepositoryPort auctionRepository,
+            RecognitionRateLimiter rateLimiter,
+            RecognitionResultCache resultCache,
+            RecognitionAnalysisRecorder recorder,
+            long maxImageBytes,
+            RecognitionThresholds thresholds,
+            VisualCatalogSearch visualSearch,
+            MatchWeights weights) {
         this.thresholds = thresholds;
-        this.matcher = new CatalogMatcher(thresholds.minMatchScore());
+        this.matcher = new CatalogMatcher(thresholds.minMatchScore(), weights);
         this.rules = new CommercialRules(thresholds);
+        this.visualSearch = visualSearch;
         this.visionModel = visionModel;
         this.collectibleRepository = collectibleRepository;
         this.categoryRepository = categoryRepository;
@@ -142,6 +171,14 @@ public class RecognizeProductUseCase {
 
     public List<String> promptVersions() {
         return visionModel.promptVersions();
+    }
+
+    public MatchWeights weights() {
+        return matcher.weights();
+    }
+
+    public VisualCatalogSearch visualSearch() {
+        return visualSearch;
     }
 
     public RecognitionResponse execute(Long userId, byte[] image, String idempotencyKey, Locale locale, boolean trainingConsent,
@@ -171,6 +208,11 @@ public class RecognizeProductUseCase {
         // The model picks among the fixed taxonomy slugs, so its answer is a stable training label.
         List<String> categories = taxonomy.slugs().isEmpty() ? collectibleRepository.findDistinctCategories() : taxonomy.slugs();
 
+        // Started first so the embedding call overlaps the (slower) vision call. Not at all when the
+        // configured blend gives the visual signal no weight: it would be a paid call for nothing.
+        VisualCatalogSearch.Pending visualPending = matcher.weights().usesVisual()
+                ? visualSearch.start(image, mimeType)
+                : visualSearch.off();
         VisualIdentification raw;
         long started = System.nanoTime();
         try {
@@ -178,7 +220,11 @@ public class RecognizeProductUseCase {
                     ? visionModel.identify(image, mimeType, categories)
                     : visionModel.identify(image, mimeType, categories, options.promptVersion());
         } catch (ServiceUnavailableException ex) {
+            visualPending.cancel();
             rateLimiter.release(permit);
+            throw ex;
+        } catch (RuntimeException ex) {
+            visualPending.cancel();
             throw ex;
         }
         int latencyMs = (int) Math.min(Integer.MAX_VALUE, (System.nanoTime() - started) / 1_000_000);
@@ -189,12 +235,16 @@ public class RecognizeProductUseCase {
         String categorySlug = category.map(Category::slug).orElse(null);
         String categoryName = category.map(c -> c.name(locale)).orElse(raw.catalogCategory());
 
-        List<CollectibleItem> shortlist = shortlist(identification);
+        VisualCatalogSearch.Result visual = visualPending.await();
+        Map<Long, Double> similarity = visual.used() ? visual.similarity() : Map.of();
+        List<CollectibleItem> shortlist = shortlist(identification, similarity.keySet());
         List<CatalogCandidate> candidates = toCandidates(shortlist, taxonomy);
-        List<CatalogMatch> matches = withOpenAuctions(matcher.match(identification, candidates), shortlist);
+        List<CatalogMatch> matches = withOpenAuctions(matcher.match(identification, candidates, similarity), shortlist);
+        String visualModel = similarity.isEmpty() ? null : visual.model();
         CommercialDecision decision = rules.decide(identification, matches);
-        log.info("Recognition completed: status={} reason={} matches={} model={}",
-                decision.status(), decision.reasonCode(), matches.size(), identification.modelVersion());
+        log.info("Recognition completed: status={} reason={} matches={} model={} visual={}",
+                decision.status(), decision.reasonCode(), matches.size(), identification.modelVersion(),
+                visual.status().name().toLowerCase(Locale.ROOT));
 
         UUID analysisId = UUID.randomUUID();
         Instant analyzedAt = Instant.now(clock);
@@ -231,9 +281,16 @@ public class RecognizeProductUseCase {
                 raw.collectible(),
                 shortlist.size(),
                 RecognitionResponse.Thresholds.from(thresholds),
-                matcher.rank(identification, candidates, DIAGNOSTIC_CANDIDATES).stream()
+                matcher.rank(identification, candidates, similarity, DIAGNOSTIC_CANDIDATES).stream()
                         .map(RecognitionResponse.Candidate::from)
-                        .toList()));
+                        .toList(),
+                new RecognitionResponse.VisualSearch(
+                        visual.status().name().toLowerCase(Locale.ROOT),
+                        visual.model(),
+                        visual.latencyMs(),
+                        similarity.size(),
+                        visual.error()),
+                RecognitionResponse.Weights.from(similarity.isEmpty() ? MatchWeights.LEXICAL_ONLY : matcher.weights())));
         RecognitionAnalysisRecorder.recordQuietly(recorder, new RecognitionAnalysis(
                 analysisId,
                 userId,
@@ -251,7 +308,7 @@ public class RecognizeProductUseCase {
                 null,
                 analyzedAt,
                 categorySlug,
-                new RecognitionAnalysis.Telemetry(promptVersion, latencyMs, raw.inputTokens(), raw.outputTokens())),
+                new RecognitionAnalysis.Telemetry(promptVersion, latencyMs, raw.inputTokens(), raw.outputTokens(), visualModel)),
                 image, mimeType);
         if (idempotencyKey != null) resultCache.put(userId, idempotencyKey, result);
         return result;
@@ -265,10 +322,20 @@ public class RecognizeProductUseCase {
         return visionModel.modelName();
     }
 
-    /** Pieces sharing at least one informative word with what the model read. */
-    private List<CollectibleItem> shortlist(VisualIdentification identification) {
+    /**
+     * Pieces sharing at least one informative word with what the model read, plus the pieces whose
+     * photos look closest to this one (visual search), each once.
+     */
+    private List<CollectibleItem> shortlist(VisualIdentification identification, Set<Long> visualIds) {
         List<String> terms = searchTerms(CatalogMatcher.queryTokens(identification));
-        return terms.isEmpty() ? List.of() : collectibleRepository.findSearchCandidates(terms, MAX_CANDIDATES);
+        List<CollectibleItem> lexical = terms.isEmpty() ? List.of() : collectibleRepository.findSearchCandidates(terms, MAX_CANDIDATES);
+        if (visualIds.isEmpty()) return lexical;
+        Set<Long> missing = new LinkedHashSet<>(visualIds);
+        lexical.forEach(item -> missing.remove(item.getId()));
+        if (missing.isEmpty()) return lexical;
+        List<CollectibleItem> merged = new ArrayList<>(lexical);
+        merged.addAll(collectibleRepository.findByIds(missing));
+        return merged;
     }
 
     /** Two-letter tokens ("de", "ps") match half the catalogue; keep them only if nothing else is left. */
@@ -306,7 +373,7 @@ public class RecognizeProductUseCase {
                     if (auctionId == null) return match;
                     return auctionRepository.findById(auctionId)
                             .filter(auction -> isOpenAt(auction, now))
-                            .map(auction -> new CatalogMatch(candidate.withAuction(auction.getId(), true), match.score()))
+                            .map(auction -> match.withCandidate(candidate.withAuction(auction.getId(), true)))
                             .orElse(match);
                 })
                 .toList();

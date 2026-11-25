@@ -73,6 +73,10 @@ public class RecognitionAnalysisJpaEntity {
     @Column(name = "output_tokens")
     private Integer outputTokens;
 
+    // V13: embedding model of the visual search that took part in the match; null = text only.
+    @Column(name = "visual_model", length = 100)
+    private String visualModel;
+
     protected RecognitionAnalysisJpaEntity() {
     }
 
@@ -81,7 +85,8 @@ public class RecognitionAnalysisJpaEntity {
                                  Long matchedCollectibleId, String purchaseStatus, String modelVersion,
                                  boolean trainingConsent, Long publishedCollectibleId, Instant analyzedAt,
                                  String categorySlug, String promptVersion, Integer latencyMs,
-                                 Integer inputTokens, Integer outputTokens) {
+                                 Integer inputTokens, Integer outputTokens, String visualModel) {
+        this.visualModel = visualModel;
         this.categorySlug = categorySlug;
         this.promptVersion = promptVersion;
         this.latencyMs = latencyMs;
@@ -121,6 +126,7 @@ public class RecognitionAnalysisJpaEntity {
     public Instant getAnalyzedAt() { return analyzedAt; }
     public String getCategorySlug() { return categorySlug; }
     public String getPromptVersion() { return promptVersion; }
+    public String getVisualModel() { return visualModel; }
     public Integer getLatencyMs() { return latencyMs; }
     public Integer getInputTokens() { return inputTokens; }
     public Integer getOutputTokens() { return outputTokens; }

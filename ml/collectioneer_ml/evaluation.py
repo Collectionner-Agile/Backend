@@ -30,6 +30,13 @@ def _percentile(values: list[float], p: float) -> float | None:
     return ordered[min(len(ordered), rank) - 1]
 
 
+def _recall(rankings: list[tuple[int, list[int]]], k: int) -> float | None:
+    """Share of photos of catalogue pieces whose piece is among the first ``k`` candidates."""
+    if not rankings:
+        return None
+    return round(sum(truth in ranked[:k] for truth, ranked in rankings) / len(rankings), 4)
+
+
 def summarize(records: list[dict]) -> dict:
     """Category- and piece-level quality, abstentions, latency and tokens of one run."""
     ok = [r for r in records if not r.get("error")]
@@ -58,6 +65,11 @@ def summarize(records: list[dict]) -> dict:
                 place_bid_correct += hit
 
     diagnostics = [r["response"].get("diagnostics") or {} for r in ok]
+    # Phase 4: is the right piece among the top candidates (before thresholds)? And how often
+    # did visual search take part?
+    rankings = [(r["collectible_id"], [c["collectible_id"] for c in d.get("candidates", [])])
+                for r, d in zip(ok, diagnostics) if r.get("collectible_id") is not None and d]
+    visual_statuses = [(d.get("visual_search") or {}).get("status") for d in diagnostics if d]
     latencies_ms = [d["latency_ms"] for d in diagnostics if d.get("latency_ms") is not None]
     inputs = [d["input_tokens"] for d in diagnostics if d.get("input_tokens") is not None]
     outputs = [d["output_tokens"] for d in diagnostics if d.get("output_tokens") is not None]
@@ -78,6 +90,12 @@ def summarize(records: list[dict]) -> dict:
             "coverage": round(correct / in_catalogue, 4) if in_catalogue else None,
             "place_bid": place_bid,
             "place_bid_precision": round(place_bid_correct / place_bid, 4) if place_bid else None,
+            "recall_at_1": _recall(rankings, 1),
+            "recall_at_3": _recall(rankings, 3),
+        },
+        "visual_search": {
+            "used": sum(s == "used" for s in visual_statuses),
+            "not_used": sum(s is not None and s != "used" for s in visual_statuses),
         },
         "abstention_rate": round(sum(p is None for p in predicted_category) / len(ok), 4) if ok else None,
         "latency_ms": {"p50": _percentile(latencies_ms, 0.5), "p95": _percentile(latencies_ms, 0.95)},

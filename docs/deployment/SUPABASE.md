@@ -51,6 +51,28 @@ consent (`DELETE /api/v1/recognition/training-data`) and deleting the account de
 objects before the rows, so a Storage outage makes those requests fail and retry instead of
 leaving orphaned photos.
 
+## Visual retrieval (pgvector)
+
+Migration V13 enables the `vector` extension in the `extensions` schema and creates
+`media_embeddings` (RLS on, no grants to `anon`/`authenticated`). The application qualifies the
+type and the distance operator with that schema, so the search path does not need it. If the
+migration fails with "extension vector is not available", enable it in Dashboard → Database →
+Extensions and restart the service.
+
+Visual search stays off until `RECOGNITION_EMBEDDINGS_PROVIDER` is set (ADR 0005):
+
+| Variable | Value |
+| --- | --- |
+| `RECOGNITION_EMBEDDINGS_PROVIDER` | `none` (default), `gemini` (uses `GEMINI_API_KEY`) or `http` |
+| `RECOGNITION_EMBEDDINGS_MODEL` | `gemini-embedding-2`, or the name the self-hosted service reports |
+| `RECOGNITION_EMBEDDINGS_URL` / `RECOGNITION_EMBEDDINGS_TOKEN` | only for `http`; the token is a server-side secret |
+| `RECOGNITION_HYBRID_VISUAL` / `_LEXICAL` / `_CATEGORY` | blend from `ml/tune_hybrid.py`, adding up to 1 |
+
+After enabling it, a background job indexes the existing catalogue photos (20 every 30 s by
+default) and every new upload. Progress and errors: `GET /api/v1/admin/recognition/embeddings`;
+`POST /api/v1/admin/recognition/embeddings/retry-failed` re-queues failures. Recalibrate the
+`RECOGNITION_*` thresholds whenever the blend changes.
+
 ## Curators (recognition review queue)
 
 The curation endpoints (`/api/v1/admin/recognition/**`) require `ROLE_ADMIN`. There is no

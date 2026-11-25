@@ -50,7 +50,7 @@ public class RecognitionAnalysisRepositoryAdapter implements RecognitionAnalysis
                 a.model(), a.confidence(), a.matchedCollectibleId(), a.purchaseStatus(), a.modelVersion(),
                 a.trainingConsent(), a.publishedCollectibleId(), a.analyzedAt(), a.categorySlug(),
                 a.telemetry().promptVersion(), a.telemetry().latencyMs(), a.telemetry().inputTokens(),
-                a.telemetry().outputTokens()));
+                a.telemetry().outputTokens(), a.telemetry().visualModel()));
     }
 
     @Override
@@ -169,7 +169,8 @@ public class RecognitionAnalysisRepositoryAdapter implements RecognitionAnalysis
                 e.getCatalogCategory(), e.getBrand(), e.getModel(), e.getConfidence(),
                 e.getMatchedCollectibleId(), e.getPurchaseStatus(), e.getModelVersion(),
                 e.isTrainingConsent(), e.getPublishedCollectibleId(), e.getAnalyzedAt(), e.getCategorySlug(),
-                new RecognitionAnalysis.Telemetry(e.getPromptVersion(), e.getLatencyMs(), e.getInputTokens(), e.getOutputTokens()));
+                new RecognitionAnalysis.Telemetry(e.getPromptVersion(), e.getLatencyMs(), e.getInputTokens(), e.getOutputTokens(),
+                        e.getVisualModel()));
     }
 
     private static TrainingImage toDomain(RecognitionTrainingImageJpaEntity e) {
