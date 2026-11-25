@@ -40,6 +40,10 @@ public class GeminiVisionAdapter implements VisionModelPort {
     private final String apiKey;
     private final String model;
     private final long retryDelayMs;
+    private final String promptVersion;
+
+    /** Prompt versions this adapter knows. v1 is the original one; v2 is the phase 3 candidate. */
+    public static final List<String> PROMPT_VERSIONS = List.of("v1", "v2");
 
     @Autowired
     public GeminiVisionAdapter(
@@ -48,16 +52,26 @@ public class GeminiVisionAdapter implements VisionModelPort {
             @Value("${gemini.api-key:}") String apiKey,
             @Value("${gemini.model:gemini-3.8-flash}") String model,
             @Value("${gemini.base-url:https://generativelanguage.googleapis.com}") String baseUrl,
-            @Value("${gemini.timeout-seconds:30}") long timeoutSeconds) {
-        this(configure(builder, baseUrl, timeoutSeconds), objectMapper, apiKey, model, 800);
+            @Value("${gemini.timeout-seconds:30}") long timeoutSeconds,
+            @Value("${recognition.prompt-version:v1}") String promptVersion) {
+        this(configure(builder, baseUrl, timeoutSeconds), objectMapper, apiKey, model, 800, promptVersion);
     }
 
     GeminiVisionAdapter(RestClient restClient, ObjectMapper objectMapper, String apiKey, String model, long retryDelayMs) {
+        this(restClient, objectMapper, apiKey, model, retryDelayMs, "v1");
+    }
+
+    GeminiVisionAdapter(RestClient restClient, ObjectMapper objectMapper, String apiKey, String model, long retryDelayMs,
+                        String promptVersion) {
+        if (!PROMPT_VERSIONS.contains(promptVersion)) {
+            throw new IllegalStateException("recognition.prompt-version must be one of " + PROMPT_VERSIONS);
+        }
         this.restClient = restClient;
         this.objectMapper = objectMapper;
         this.apiKey = apiKey == null ? "" : apiKey.trim();
         this.model = model;
         this.retryDelayMs = retryDelayMs;
+        this.promptVersion = promptVersion;
     }
 
     static RestClient configure(RestClient.Builder builder, String baseUrl, long timeoutSeconds) {
@@ -78,13 +92,45 @@ public class GeminiVisionAdapter implements VisionModelPort {
     }
 
     @Override
+    public String promptVersion() {
+        return promptVersion;
+    }
+
+    @Override
+    public List<String> promptVersions() {
+        return PROMPT_VERSIONS;
+    }
+
+    @Override
     public VisualIdentification identify(byte[] image, String mimeType, List<String> catalogCategories) {
+        return identify(image, mimeType, catalogCategories, promptVersion);
+    }
+
+    @Override
+    public VisualIdentification identify(byte[] image, String mimeType, List<String> catalogCategories, String version) {
         if (!isConfigured()) {
             throw new ServiceUnavailableException("El reconocimiento por imagen no está configurado en el servidor.", "AI_NOT_CONFIGURED");
         }
-        Map<String, Object> body = requestBody(image, mimeType, catalogCategories);
+        if (!PROMPT_VERSIONS.contains(version)) {
+            throw new IllegalArgumentException("unknown prompt version " + version);
+        }
+        Map<String, Object> body = requestBody(image, mimeType, catalogCategories, version);
         JsonNode response = callWithRetry(body);
-        return parse(response);
+        return withUsage(parse(response), response, version);
+    }
+
+    /** Adds the prompt version and the token counts Gemini reports (usageMetadata). */
+    static VisualIdentification withUsage(VisualIdentification parsed, JsonNode response, String version) {
+        JsonNode usage = response == null ? null : response.path("usageMetadata");
+        Integer input = usage != null && usage.path("promptTokenCount").isNumber() ? usage.get("promptTokenCount").asInt() : null;
+        Integer output = usage != null && usage.path("candidatesTokenCount").isNumber() ? usage.get("candidatesTokenCount").asInt() : null;
+        if (usage != null && usage.path("thoughtsTokenCount").isNumber()) {
+            output = (output == null ? 0 : output) + usage.get("thoughtsTokenCount").asInt();
+        }
+        return new VisualIdentification(parsed.detected(), parsed.collectible(), parsed.productName(), parsed.category(),
+                parsed.catalogCategory(), parsed.brand(), parsed.model(), parsed.visibleText(), parsed.attributes(),
+                parsed.confidence(), parsed.ambiguities(), parsed.searchKeywords(), parsed.imageUsable(),
+                parsed.modelVersion(), version, input, output);
     }
 
     private JsonNode callWithRetry(Map<String, Object> body) {
@@ -134,10 +180,14 @@ public class GeminiVisionAdapter implements VisionModelPort {
     }
 
     Map<String, Object> requestBody(byte[] image, String mimeType, List<String> catalogCategories) {
+        return requestBody(image, mimeType, catalogCategories, "v1");
+    }
+
+    Map<String, Object> requestBody(byte[] image, String mimeType, List<String> catalogCategories, String version) {
         Map<String, Object> inlineData = Map.of("mimeType", mimeType, "data", Base64.getEncoder().encodeToString(image));
         List<Map<String, Object>> parts = List.of(
                 Map.of("inlineData", inlineData),
-                Map.of("text", prompt(catalogCategories)));
+                Map.of("text", "v2".equals(version) ? promptV2(catalogCategories) : prompt(catalogCategories)));
         Map<String, Object> generationConfig = new LinkedHashMap<>();
         generationConfig.put("responseMimeType", "application/json");
         generationConfig.put("responseSchema", schema(catalogCategories));
@@ -161,6 +211,42 @@ public class GeminiVisionAdapter implements VisionModelPort {
                 - confidence: 0..1 probability that product_name is the correct identification.
                 - ambiguities: what is uncertain or missing (e.g. "label not legible", "could be a reproduction").
                 - search_keywords: up to 8 short terms useful to search a catalogue by name.
+                - image_usable=false when the photo is too blurry, dark or cropped to judge.
+                - detected=false when no product is shown; is_collectible=false for ordinary goods.
+                - catalog_category: the id of the closest catalogue category from the list below, copied exactly, or null if none fits.
+                Catalogue categories: %s
+                """.formatted(catalogCategories.isEmpty() ? "(none registered)" : String.join(" | ", catalogCategories));
+    }
+
+    /**
+     * Phase 3 candidate. Same JSON schema as v1, so nothing downstream changes; it asks for the
+     * evidence that separates near-identical pieces (set or catalogue numbers, edition, region,
+     * language of the printed text), states how to grade confidence, and asks to flag signs of a
+     * reproduction. Becomes the default only if it beats v1 on the golden set.
+     */
+    static String promptV2(List<String> catalogCategories) {
+        return """
+                You identify collectible objects (retro video games, consoles, trading cards, LEGO sets, \
+                figures, watches, records, memorabilia) in a single photograph for a collectors' catalogue.
+                Rules:
+                - Report only what is visible. Never invent specifications, prices, editions, years, \
+                serial numbers or stock that cannot be read or seen in the image.
+                - product_name: the most specific name the evidence supports, e.g. \
+                "Super Mario 64 (Nintendo 64, Japan)" rather than "video game".
+                - brand / model: null when not legible or recognisable with certainty. model is the \
+                manufacturer reference or set number when printed (e.g. "75252", "6139-6002", "NUS-006").
+                - visible_text: transcribe legible text exactly as printed (max 10 short items).
+                - attributes: observable traits only. When visible, include these names: \
+                "set_number", "edition" (first edition, limited, ...), "region" (PAL, NTSC-J, ...), \
+                "platform", "grading" (e.g. "PSA 8"), "packaging" (sealed, boxed, loose), \
+                "text_language" (ISO 639-1 code of the printed text), plus colour, material and condition signs.
+                - confidence: 0..1 that product_name is right. Use >= 0.9 only when the name AND the \
+                model, set number or edition are legible or unmistakable; 0.5-0.8 when the product is \
+                clear but the exact edition is not; below 0.4 when you are guessing.
+                - ambiguities: what is uncertain or missing. Prefix signs of a fake or reprint with \
+                "possible reproduction:" (wrong fonts or colours, missing hologram or serial, unusual printing).
+                - search_keywords: up to 8 terms useful to find the piece in a catalogue: exact title, \
+                set or model numbers, and the title in English and Spanish when they differ.
                 - image_usable=false when the photo is too blurry, dark or cropped to judge.
                 - detected=false when no product is shown; is_collectible=false for ordinary goods.
                 - catalog_category: the id of the closest catalogue category from the list below, copied exactly, or null if none fits.

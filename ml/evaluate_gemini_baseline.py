@@ -1,77 +1,117 @@
-"""Scores the deployed Gemini + catalogue pipeline on the test split, using the
-same metrics as the trained classifier so both can be compared.
+"""Scores the deployed pipeline (Gemini + catalogue + rules) on a frozen golden set.
 
-    python evaluate_gemini_baseline.py --prepared data/prepared \
-        --api https://<backend> --token <JWT of a test account> --level category
+    python evaluate_gemini_baseline.py --golden data/golden-v1 --api https://<backend> \\
+        --token <JWT of an ADMIN test account> [--prompt-version v2] [--out runs/<name>] [--resume]
 
-``--level category`` compares the predicted catalogue category with the label;
-``--level collectible`` compares the matched collectible id. Results that ask
-for another photo or human review count as abstentions.
-Requires GEMINI_API_KEY configured on the backend; respects its rate limit.
+Every photo goes to /api/v1/recognition/analyze with diagnostics=true (admin only), so the run
+records the raw signals that calibrate_thresholds.py needs. Writes into ``--out``:
+
+    results.jsonl   one line per photo (label, piece, latency, full response or error)
+    summary.json    category accuracy / macro-F1, piece precision and coverage, PLACE_BID
+                    precision, abstentions, latency p50/p95, tokens, and the backend config used
+
+``<golden>/collectibles.csv`` (written by freeze_golden.py --objects) says which catalogue piece
+each golden object is; without it only category-level figures are computed. Use a test account:
+each photo is a paid vision call and counts against that account's rate limit (--pause).
 """
 
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import mimetypes
+import sys
 import time
+import urllib.error
 import urllib.request
 import uuid
 from pathlib import Path
 
-from collectioneer_ml.metrics import evaluate
-from train_classifier import load_split
+from collectioneer_ml.evaluation import summarize
 
 
-def analyze(api: str, token: str, path: Path) -> dict:
-    boundary = uuid.uuid4().hex
-    mime = mimetypes.guess_type(path.name)[0] or "image/jpeg"
-    body = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"image\"; filename=\"{path.name}\"\r\n"
-            f"Content-Type: {mime}\r\n\r\n").encode() + path.read_bytes() + f"\r\n--{boundary}--\r\n".encode()
-    request = urllib.request.Request(f"{api.rstrip('/')}/api/v1/recognition/analyze", data=body, method="POST", headers={
-        "Authorization": f"Bearer {token}",
-        "Content-Type": f"multipart/form-data; boundary={boundary}",
-        "Idempotency-Key": uuid.uuid4().hex,
-    })
-    with urllib.request.urlopen(request, timeout=90) as response:
+def call(api: str, token: str, path: str, data: bytes | None = None, headers: dict | None = None) -> dict:
+    request = urllib.request.Request(f"{api.rstrip('/')}{path}", data=data, method="POST" if data else "GET",
+                                     headers={"Authorization": f"Bearer {token}", **(headers or {})})
+    with urllib.request.urlopen(request, timeout=120) as response:
         return json.load(response)
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--prepared", type=Path, required=True)
+def analyze(api: str, token: str, image: Path, prompt_version: str | None) -> dict:
+    boundary = uuid.uuid4().hex
+    mime = mimetypes.guess_type(image.name)[0] or "image/jpeg"
+    body = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"image\"; filename=\"{image.name}\"\r\n"
+            f"Content-Type: {mime}\r\n\r\n").encode() + image.read_bytes() + f"\r\n--{boundary}--\r\n".encode()
+    query = "?diagnostics=true" + (f"&prompt_version={prompt_version}" if prompt_version else "")
+    return call(api, token, f"/api/v1/recognition/analyze{query}", body, {
+        "Content-Type": f"multipart/form-data; boundary={boundary}",
+        "Idempotency-Key": uuid.uuid4().hex,
+        "Accept-Language": "es",
+    })
+
+
+def load_golden(folder: Path) -> list[dict]:
+    pieces: dict[str, int] = {}
+    mapping = folder / "collectibles.csv"
+    if mapping.exists():
+        with mapping.open(encoding="utf-8") as handle:
+            pieces = {row["source_id"]: int(row["collectible_id"]) for row in csv.DictReader(handle) if row["collectible_id"]}
+    with (folder / "manifest.csv").open(encoding="utf-8") as handle:
+        return [{"path": row["path"], "label": row["label"], "source_id": row["source_id"],
+                 "collectible_id": pieces.get(row["source_id"])} for row in csv.DictReader(handle)]
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--golden", "--prepared", dest="golden", type=Path, required=True)
     parser.add_argument("--api", required=True)
-    parser.add_argument("--token", required=True)
-    parser.add_argument("--level", choices=["category", "collectible"], default="category")
+    parser.add_argument("--token", required=True, help="JWT of an administrator test account")
+    parser.add_argument("--prompt-version", help="evaluate another prompt than the backend default (e.g. v2)")
+    parser.add_argument("--out", type=Path, help="run folder (default runs/<timestamp>)")
     parser.add_argument("--pause", type=float, default=6.0, help="seconds between calls (rate limit)")
+    parser.add_argument("--resume", action="store_true", help="skip photos already in results.jsonl")
     args = parser.parse_args()
 
-    paths, truth = load_split(args.prepared / "manifest.csv", "test")
-    predicted: list[str | None] = []
-    latencies: list[float] = []
-    for path in paths:
-        started = time.perf_counter()
-        result = analyze(args.api, args.token, Path(path))
-        latencies.append(time.perf_counter() - started)
-        abstain = result.get("suggested_action") in {"retake_photo", "review_matches"}
-        if args.level == "category":
-            predicted.append(None if abstain else result.get("catalog_category"))
-        else:
-            match = result.get("catalog_match") or {}
-            predicted.append(None if abstain or not match else str(match.get("collectible_id")))
-        time.sleep(args.pause)
+    out = args.out or Path("runs") / time.strftime("%Y%m%d-%H%M%S")
+    out.mkdir(parents=True, exist_ok=True)
+    results_path = out / "results.jsonl"
+    done = set()
+    if args.resume and results_path.exists():
+        done = {json.loads(line)["path"] for line in results_path.read_text(encoding="utf-8").splitlines() if line}
 
-    report = evaluate(truth, predicted)
-    print(json.dumps({
-        "level": args.level,
-        "accuracy": report.accuracy,
-        "macro_f1": report.macro_f1,
-        "abstained": report.abstained,
-        "mean_latency_s": round(sum(latencies) / max(1, len(latencies)), 2),
-        "per_class": [vars(c) for c in report.per_class],
-    }, indent=2))
+    config = call(args.api, args.token, "/api/v1/admin/recognition/config")
+    photos = load_golden(args.golden)
+    with results_path.open("a", encoding="utf-8") as sink:
+        for index, photo in enumerate(photos, 1):
+            if photo["path"] in done:
+                continue
+            started = time.perf_counter()
+            record = {**photo, "error": None, "response": None}
+            try:
+                record["response"] = analyze(args.api, args.token, Path(photo["path"]), args.prompt_version)
+            except urllib.error.HTTPError as ex:
+                record["error"] = f"HTTP {ex.code}"
+                if ex.code == 429:
+                    retry = int(ex.headers.get("Retry-After", "60"))
+                    print(f"rate limited, waiting {retry}s", file=sys.stderr)
+                    time.sleep(retry)
+            except (urllib.error.URLError, TimeoutError) as ex:
+                record["error"] = type(ex).__name__
+            record["latency_s"] = round(time.perf_counter() - started, 3)
+            sink.write(json.dumps(record, ensure_ascii=False) + "\n")
+            sink.flush()
+            print(f"[{index}/{len(photos)}] {photo['label']} {record['error'] or record['response'].get('category_slug')}")
+            time.sleep(args.pause)
+
+    records = [json.loads(line) for line in results_path.read_text(encoding="utf-8").splitlines() if line]
+    summary = {"golden": str(args.golden), "prompt_version": args.prompt_version or "(backend default)",
+               "backend": config, **summarize(records)}
+    (out / "summary.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")
+    print(json.dumps({k: summary[k] for k in ("photos", "errors", "category", "piece", "abstention_rate", "latency_ms")},
+                     indent=2, default=str)[:4000])
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

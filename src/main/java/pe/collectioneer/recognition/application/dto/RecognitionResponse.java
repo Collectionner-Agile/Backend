@@ -1,7 +1,11 @@
 package pe.collectioneer.recognition.application.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import pe.collectioneer.recognition.domain.model.RecognitionThresholds;
 import pe.collectioneer.recognition.domain.model.CatalogMatch;
+import pe.collectioneer.recognition.domain.model.MatchSignals;
+import pe.collectioneer.recognition.domain.model.MatchWeights;
 import pe.collectioneer.recognition.domain.model.ProductAttribute;
 
 import java.util.LinkedHashMap;
@@ -34,8 +38,86 @@ public record RecognitionResponse(
         @JsonProperty("model_version") String modelVersion,
         @JsonProperty("analyzed_at") String analyzedAt,
         // Taxonomy slug of catalog_category (GET /api/v1/categories); null when it maps to none.
-        @JsonProperty("category_slug") String categorySlug
+        @JsonProperty("category_slug") String categorySlug,
+        // Administrators only, on request: raw signals for evaluation and threshold calibration.
+        @JsonInclude(JsonInclude.Include.NON_NULL) Diagnostics diagnostics
 ) {
+    public RecognitionResponse withDiagnostics(Diagnostics value) {
+        return new RecognitionResponse(analysisId, detected, productName, category, catalogCategory, brand, model,
+                attributes, visibleText, confidence, ambiguities, catalogMatch, alternatives, purchaseStatus, reasonCode,
+                reason, suggestedAction, modelVersion, analyzedAt, categorySlug, value);
+    }
+
+    public record Diagnostics(
+            @JsonProperty("prompt_version") String promptVersion,
+            @JsonProperty("latency_ms") Integer latencyMs,
+            @JsonProperty("input_tokens") Integer inputTokens,
+            @JsonProperty("output_tokens") Integer outputTokens,
+            @JsonProperty("image_usable") boolean imageUsable,
+            boolean detected,
+            @JsonProperty("is_collectible") boolean collectible,
+            @JsonProperty("shortlist_size") int shortlistSize,
+            Thresholds thresholds,
+            List<Candidate> candidates,
+            // Phase 4: how the visual search went and the blend the candidates were scored with.
+            @JsonProperty("visual_search") VisualSearch visualSearch,
+            Weights weights
+    ) {
+    }
+
+    /**
+     * @param status     disabled, unavailable, unsupported_type, used, error or timeout
+     * @param neighbours catalogue pieces it returned (0 unless used)
+     */
+    public record VisualSearch(
+            String status,
+            String model,
+            @JsonProperty("latency_ms") Integer latencyMs,
+            int neighbours,
+            String error
+    ) {
+    }
+
+    public record Weights(double visual, double lexical, double category) {
+        public static Weights from(MatchWeights w) {
+            return new Weights(w.visual(), w.lexical(), w.category());
+        }
+    }
+
+    public record Thresholds(
+            @JsonProperty("min_confidence") double minConfidence,
+            @JsonProperty("strong_match") double strongMatch,
+            @JsonProperty("min_margin") double minMargin,
+            @JsonProperty("min_match_score") double minMatchScore
+    ) {
+        public static Thresholds from(RecognitionThresholds t) {
+            return new Thresholds(t.minConfidence(), t.strongMatch(), t.minMargin(), t.minMatchScore());
+        }
+    }
+
+    /**
+     * A ranked record before the minimum score is applied, with the parts of its score so
+     * ml/tune_hybrid.py can try other weights offline: {@code visual} (null when visual search did
+     * not run), {@code lexical} and {@code category} (see MatchSignals).
+     */
+    public record Candidate(
+            @JsonProperty("collectible_id") Long collectibleId,
+            String name,
+            @JsonProperty("category_slug") String categorySlug,
+            double score,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Double visual,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Double lexical,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Double category
+    ) {
+        public static Candidate from(CatalogMatch match) {
+            MatchSignals signals = match.signals();
+            return new Candidate(match.candidate().collectibleId(), match.candidate().name(),
+                    match.candidate().categorySlug(), match.score(),
+                    signals == null ? null : signals.visual(),
+                    signals == null ? null : signals.lexical(),
+                    signals == null ? null : signals.category());
+        }
+    }
 
     public record Match(
             @JsonProperty("collectible_id") Long collectibleId,
