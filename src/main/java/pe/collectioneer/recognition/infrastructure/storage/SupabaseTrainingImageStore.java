@@ -92,6 +92,24 @@ public class SupabaseTrainingImageStore implements TrainingImageStore {
     }
 
     @Override
+    public Optional<byte[]> load(String storageKey) {
+        try {
+            return Optional.ofNullable(restClient.get()
+                    .uri("/storage/v1/object/{bucket}/{key}", bucket, storageKey)
+                    .headers(this::authorize)
+                    .retrieve()
+                    .body(byte[].class));
+        } catch (RestClientResponseException ex) {
+            if (ex.getStatusCode().value() == 404 || ex.getStatusCode().value() == 400) return Optional.empty();
+            log.warn("Training photo download failed: {}", describe(ex));
+            throw new ServiceUnavailableException("No se pudo leer la foto de entrenamiento.", "TRAINING_STORAGE_UNAVAILABLE");
+        } catch (RestClientException ex) {
+            log.warn("Training photo download failed: {}", describe(ex));
+            throw new ServiceUnavailableException("No se pudo leer la foto de entrenamiento.", "TRAINING_STORAGE_UNAVAILABLE");
+        }
+    }
+
+    @Override
     public void deleteAll(Collection<String> storageKeys) {
         List<String> keys = new ArrayList<>(storageKeys);
         for (int from = 0; from < keys.size(); from += DELETE_BATCH) {

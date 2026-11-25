@@ -10,6 +10,12 @@ under which label, and in which tree:
 A scan is used only when the user consented for that analysis (the backend only
 stores the photo then). ``source_id`` groups every scan one user made of the
 same piece, so ``dataset.split`` keeps them in a single split.
+
+Since V11 labels are taxonomy slugs and curators review photos
+(``recognition_reviews``). A review always wins over user signals: ``discarded``
+drops the photo, ``accepted``/``corrected`` set its label. With
+``require_review`` only reviewed photos are exported (the default of
+``export_training_data.py``), because user feedback alone is noisy.
 """
 
 from __future__ import annotations
@@ -36,6 +42,8 @@ class ScanRow:
     corrected_category: str | None
     published_collectible_id: int | None
     published_category: str | None
+    review_decision: str | None = None
+    review_label: str | None = None
 
 
 @dataclass(frozen=True)
@@ -57,7 +65,7 @@ def label_folder(value: str | None) -> str | None:
     return cleaned or None
 
 
-def place(row: ScanRow, include_implicit: bool = False) -> Placement | None:
+def place(row: ScanRow, include_implicit: bool = False, require_review: bool = False) -> Placement | None:
     """Where this scan goes in the dataset, or None when it carries no usable label."""
     if not row.training_consent or row.mime_type not in EXTENSIONS:
         return None
@@ -66,6 +74,16 @@ def place(row: ScanRow, include_implicit: bool = False) -> Placement | None:
     correction = False
     piece: int | None = None
     usable_verdict = row.verdict is not None and (include_implicit or not row.implicit)
+
+    if row.review_decision == "discarded":
+        return None
+    if row.review_decision in ("accepted", "corrected") and row.review_label:
+        label, correction = row.review_label, row.review_decision == "corrected"
+        piece = row.feedback_collectible_id or row.published_collectible_id or (
+            row.matched_collectible_id if row.verdict == "correct" else None)
+        return _placement(row, label, correction, piece)
+    if require_review:
+        return None
 
     if usable_verdict and row.verdict == "incorrect":
         label, correction = row.corrected_category, True
@@ -79,6 +97,10 @@ def place(row: ScanRow, include_implicit: bool = False) -> Placement | None:
         # Publishing the scanned piece is the author's own label for it.
         label, correction, piece = row.published_category, False, row.published_collectible_id
 
+    return _placement(row, label, correction, piece)
+
+
+def _placement(row: ScanRow, label: str | None, correction: bool, piece: int | None) -> Placement | None:
     folder = label_folder(label)
     if folder is None:
         return None

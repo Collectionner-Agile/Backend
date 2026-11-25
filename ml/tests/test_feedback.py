@@ -38,6 +38,20 @@ class PlacementTest(unittest.TestCase):
         p = place(replace(BASE, published_collectible_id=12, published_category="TCG & Cartas"))
         self.assertEqual((p.label, p.correction, p.source_id), ("TCG & Cartas", False, "u7-c12"))
 
+    def test_a_review_overrides_user_signals(self):
+        row = replace(BASE, verdict="correct", review_decision="corrected", review_label="consola")
+        p = place(row)
+        self.assertEqual((p.label, p.correction, p.source_id), ("consola", True, "u7-c4"))
+        self.assertEqual(place(replace(row, review_decision="accepted", review_label="reloj")).correction, False)
+        self.assertIsNone(place(replace(row, review_decision="discarded", review_label=None)), "discarded never exported")
+
+    def test_require_review_exports_only_reviewed_photos(self):
+        unreviewed = replace(BASE, verdict="correct")
+        self.assertIsNone(place(unreviewed, require_review=True))
+        self.assertEqual(place(unreviewed).label, "Relojería Vintage", "raw feedback still usable on request")
+        reviewed = replace(unreviewed, review_decision="accepted", review_label="reloj")
+        self.assertEqual(place(reviewed, require_review=True).label, "reloj")
+
     def test_labels_cannot_escape_the_output_folder(self):
         self.assertEqual(label_folder("../../etc/passwd"), "etc passwd")
         self.assertEqual(label_folder("  Lego   & Sets "), "Lego & Sets")

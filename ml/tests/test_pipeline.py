@@ -2,7 +2,12 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from collectioneer_ml.dataset import assert_no_leakage, readiness, scan, split
+import csv
+
+from check_capture import check
+from collectioneer_ml.dataset import (
+    assert_no_leakage, exclude, jpeg_has_metadata, load_taxonomy, readiness, scan, split, strip_jpeg_metadata,
+)
 from collectioneer_ml.metrics import evaluate
 
 
@@ -46,6 +51,59 @@ class DatasetTest(unittest.TestCase):
             self.assertTrue(parts.test and parts.validation)
             again = split(samples, seed=7)
             self.assertEqual([s.path for s in parts.test], [s.path for s in again.test], "split is reproducible")
+
+
+def jpeg_with_exif() -> bytes:
+    exif = b"Exif\x00\x00GPS-and-device"
+    app1 = b"\xff\xe1" + (len(exif) + 2).to_bytes(2, "big") + exif
+    icc = b"ICC_PROFILE\x00"
+    app2 = b"\xff\xe2" + (len(icc) + 2).to_bytes(2, "big") + icc
+    scan_data = b"\xff\xda\x00\x02" + b"pixels" * 4000 + b"\xff\xd9"
+    return b"\xff\xd8" + app1 + app2 + scan_data
+
+
+class TaxonomyAndPrivacyTest(unittest.TestCase):
+    def test_taxonomy_is_the_backend_file(self):
+        slugs = load_taxonomy()
+        self.assertEqual(len(slugs), len(set(slugs)))
+        self.assertIn("reloj", slugs)
+        for slug in slugs:
+            self.assertRegex(slug, r"^[a-z0-9]+(-[a-z0-9]+)*$")
+
+    def test_exif_is_removed_without_touching_pixels_or_colour_profile(self):
+        data = jpeg_with_exif()
+        self.assertTrue(jpeg_has_metadata(data))
+        clean = strip_jpeg_metadata(data)
+        self.assertFalse(jpeg_has_metadata(clean))
+        self.assertNotIn(b"GPS-and-device", clean)
+        self.assertIn(b"ICC_PROFILE", clean)
+        self.assertTrue(clean.endswith(b"pixels" * 4000 + b"\xff\xd9"))
+
+    def test_golden_objects_and_files_are_excluded_from_training(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "raw"
+            make_dataset(root, {"reloj": 3}, 2)
+            golden = Path(tmp) / "golden.csv"
+            with golden.open("w", newline="", encoding="utf-8") as handle:
+                writer = csv.DictWriter(handle, fieldnames=["split", "source_id", "sha256"])
+                writer.writeheader()
+                writer.writerow({"split": "test", "source_id": "reloj/obj0", "sha256": "x"})
+            kept, removed = exclude(scan(root), golden)
+            self.assertEqual(removed, 2)
+            self.assertFalse(any(s.source_id == "reloj/obj0" for s in kept))
+
+    def test_capture_check_flags_unknown_labels_and_strips_metadata(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "reloj" / "omega-1").mkdir(parents=True)
+            (root / "reloj" / "omega-1" / "front.jpg").write_bytes(jpeg_with_exif())
+            (root / "Relojes" / "x").mkdir(parents=True)
+            (root / "Relojes" / "x" / "a.jpg").write_bytes(jpeg_with_exif())
+            report, problems = check(root, load_taxonomy(), strip=True)
+            self.assertGreaterEqual(problems, 1)
+            self.assertIn("'Relojes' is not a taxonomy slug", report)
+            self.assertFalse(jpeg_has_metadata((root / "reloj" / "omega-1" / "front.jpg").read_bytes()))
+            self.assertIn("| `reloj` | 1 | 1 | 0 | missing 29 photos / 4 objects |", report)
 
 
 class MetricsTest(unittest.TestCase):

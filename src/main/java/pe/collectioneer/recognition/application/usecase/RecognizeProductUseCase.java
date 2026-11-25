@@ -6,8 +6,11 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import pe.collectioneer.auction.domain.model.Auction;
 import pe.collectioneer.auction.domain.repository.AuctionRepositoryPort;
+import pe.collectioneer.catalog.domain.model.Category;
 import pe.collectioneer.catalog.domain.model.CollectibleItem;
+import pe.collectioneer.catalog.domain.repository.CategoryRepositoryPort;
 import pe.collectioneer.catalog.domain.repository.CollectibleRepositoryPort;
+import pe.collectioneer.catalog.domain.service.CategoryResolver;
 import pe.collectioneer.recognition.application.dto.RecognitionResponse;
 import pe.collectioneer.recognition.domain.model.CatalogCandidate;
 import pe.collectioneer.recognition.domain.model.CatalogMatch;
@@ -27,6 +30,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -47,6 +51,7 @@ public class RecognizeProductUseCase {
 
     private final VisionModelPort visionModel;
     private final CollectibleRepositoryPort collectibleRepository;
+    private final CategoryRepositoryPort categoryRepository;
     private final AuctionRepositoryPort auctionRepository;
     private final RecognitionRateLimiter rateLimiter;
     private final RecognitionResultCache resultCache;
@@ -59,6 +64,7 @@ public class RecognizeProductUseCase {
     public RecognizeProductUseCase(
             VisionModelPort visionModel,
             CollectibleRepositoryPort collectibleRepository,
+            CategoryRepositoryPort categoryRepository,
             AuctionRepositoryPort auctionRepository,
             RecognitionRateLimiter rateLimiter,
             RecognitionResultCache resultCache,
@@ -66,6 +72,7 @@ public class RecognizeProductUseCase {
             @Value("${recognition.max-image-bytes:5242880}") long maxImageBytes) {
         this.visionModel = visionModel;
         this.collectibleRepository = collectibleRepository;
+        this.categoryRepository = categoryRepository;
         this.auctionRepository = auctionRepository;
         this.rateLimiter = rateLimiter;
         this.resultCache = resultCache;
@@ -96,18 +103,24 @@ public class RecognizeProductUseCase {
         }
 
         RecognitionRateLimiter.Permit permit = rateLimiter.acquire(userId);
-        List<String> categories = collectibleRepository.findDistinctCategories();
+        CategoryResolver taxonomy = categoryRepository.resolver();
+        // The model picks among the fixed taxonomy slugs, so its answer is a stable training label.
+        List<String> categories = taxonomy.slugs().isEmpty() ? collectibleRepository.findDistinctCategories() : taxonomy.slugs();
 
-        VisualIdentification identification;
+        VisualIdentification raw;
         try {
-            identification = visionModel.identify(image, mimeType, categories);
+            raw = visionModel.identify(image, mimeType, categories);
         } catch (ServiceUnavailableException ex) {
             rateLimiter.release(permit);
             throw ex;
         }
+        Optional<Category> category = taxonomy.resolve(raw.catalogCategory()).or(() -> taxonomy.resolve(raw.category()));
+        VisualIdentification identification = category.map(c -> raw.withCatalogCategory(c.slug())).orElse(raw);
+        String categorySlug = category.map(Category::slug).orElse(null);
+        String categoryName = category.map(c -> c.name(locale)).orElse(raw.catalogCategory());
 
         List<CollectibleItem> shortlist = shortlist(identification);
-        List<CatalogMatch> matches = withOpenAuctions(matcher.match(identification, toCandidates(shortlist)), shortlist);
+        List<CatalogMatch> matches = withOpenAuctions(matcher.match(identification, toCandidates(shortlist, taxonomy)), shortlist);
         CommercialDecision decision = rules.decide(identification, matches);
         log.info("Recognition completed: status={} reason={} matches={} model={}",
                 decision.status(), decision.reasonCode(), matches.size(), identification.modelVersion());
@@ -120,7 +133,7 @@ public class RecognizeProductUseCase {
                 identification.detected(),
                 identification.productName(),
                 identification.category(),
-                identification.catalogCategory(),
+                categoryName,
                 identification.brand(),
                 identification.model(),
                 RecognitionResponse.attributeMap(identification.attributes()),
@@ -134,14 +147,15 @@ public class RecognizeProductUseCase {
                 RecognitionReasons.describe(decision.reasonCode(), locale),
                 decision.action().name().toLowerCase(Locale.ROOT),
                 identification.modelVersion(),
-                analyzedAt.toString());
+                analyzedAt.toString(),
+                categorySlug);
         RecognitionAnalysisRecorder.recordQuietly(recorder, new RecognitionAnalysis(
                 analysisId,
                 userId,
                 identification.detected(),
                 identification.productName(),
                 identification.category(),
-                identification.catalogCategory(),
+                categoryName,
                 identification.brand(),
                 identification.model(),
                 identification.confidence(),
@@ -150,7 +164,8 @@ public class RecognizeProductUseCase {
                 identification.modelVersion(),
                 trainingConsent,
                 null,
-                analyzedAt), image, mimeType);
+                analyzedAt,
+                categorySlug), image, mimeType);
         if (idempotencyKey != null) resultCache.put(userId, idempotencyKey, response);
         return response;
     }
@@ -175,7 +190,7 @@ public class RecognizeProductUseCase {
         return informative.isEmpty() ? List.copyOf(tokens) : informative;
     }
 
-    private static List<CatalogCandidate> toCandidates(List<CollectibleItem> collectibles) {
+    private static List<CatalogCandidate> toCandidates(List<CollectibleItem> collectibles, CategoryResolver taxonomy) {
         return collectibles.stream()
                 .map(item -> new CatalogCandidate(
                         item.getId(),
@@ -184,7 +199,8 @@ public class RecognizeProductUseCase {
                         item.getCategory(),
                         item.getPrimaryImageUrl(),
                         null,
-                        false))
+                        false,
+                        taxonomy.resolve(item.getCategory()).map(Category::slug).orElse(null)))
                 .toList();
     }
 
@@ -203,14 +219,7 @@ public class RecognizeProductUseCase {
                     if (auctionId == null) return match;
                     return auctionRepository.findById(auctionId)
                             .filter(auction -> isOpenAt(auction, now))
-                            .map(auction -> new CatalogMatch(new CatalogCandidate(
-                                    candidate.collectibleId(),
-                                    candidate.name(),
-                                    candidate.description(),
-                                    candidate.category(),
-                                    candidate.imageUrl(),
-                                    auction.getId(),
-                                    true), match.score()))
+                            .map(auction -> new CatalogMatch(candidate.withAuction(auction.getId(), true), match.score()))
                             .orElse(match);
                 })
                 .toList();

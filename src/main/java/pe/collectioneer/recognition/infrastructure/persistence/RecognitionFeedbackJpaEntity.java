@@ -34,11 +34,16 @@ public class RecognitionFeedbackJpaEntity {
     @Column(name = "submitted_at", nullable = false)
     private Instant submittedAt;
 
+    @Column(name = "corrected_category_slug", length = 60)
+    private String correctedCategorySlug;
+
     protected RecognitionFeedbackJpaEntity() {
     }
 
     RecognitionFeedbackJpaEntity(UUID analysisId, String verdict, Long collectibleId, String correctedName,
-                                 String correctedCategory, boolean implicit, Instant submittedAt) {
+                                 String correctedCategory, boolean implicit, Instant submittedAt,
+                                 String correctedCategorySlug) {
+        this.correctedCategorySlug = correctedCategorySlug;
         this.analysisId = analysisId;
         this.verdict = verdict;
         this.collectibleId = collectibleId;
@@ -55,4 +60,5 @@ public class RecognitionFeedbackJpaEntity {
     public String getCorrectedCategory() { return correctedCategory; }
     public boolean isImplicit() { return implicit; }
     public Instant getSubmittedAt() { return submittedAt; }
+    public String getCorrectedCategorySlug() { return correctedCategorySlug; }
 }

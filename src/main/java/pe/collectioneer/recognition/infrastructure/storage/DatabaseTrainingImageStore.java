@@ -24,6 +24,11 @@ public class DatabaseTrainingImageStore implements TrainingImageStore {
     }
 
     @Override
+    public Optional<byte[]> load(String storageKey) {
+        return Optional.empty();
+    }
+
+    @Override
     public void deleteAll(Collection<String> storageKeys) {
         // Nothing outside the database; deleting the rows deletes the photos.
     }

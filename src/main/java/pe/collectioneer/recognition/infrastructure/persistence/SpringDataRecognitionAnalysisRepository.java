@@ -15,6 +15,29 @@ public interface SpringDataRecognitionAnalysisRepository extends JpaRepository<R
 
     Slice<RecognitionAnalysisJpaEntity> findByUserIdOrderByAnalyzedAtDescIdAsc(Long userId, Pageable page);
 
+    // Keep the CASE in step with LabelSuggester.priority().
+    @Query("""
+            SELECT a FROM RecognitionAnalysisJpaEntity a
+            LEFT JOIN RecognitionFeedbackJpaEntity f ON f.analysisId = a.id
+            WHERE EXISTS (SELECT i.analysisId FROM RecognitionTrainingImageJpaEntity i WHERE i.analysisId = a.id)
+              AND NOT EXISTS (SELECT r.analysisId FROM RecognitionReviewJpaEntity r WHERE r.analysisId = a.id)
+            ORDER BY CASE
+                       WHEN f.verdict = 'incorrect' THEN 0
+                       WHEN f.analysisId IS NULL AND a.publishedCollectibleId IS NOT NULL THEN 1
+                       WHEN a.confidence IS NULL OR a.confidence < 0.6 THEN 2
+                       ELSE 3
+                     END,
+                     a.analyzedAt ASC, a.id ASC
+            """)
+    Slice<RecognitionAnalysisJpaEntity> findPendingReview(Pageable page);
+
+    @Query("""
+            SELECT a FROM RecognitionAnalysisJpaEntity a, RecognitionReviewJpaEntity r
+            WHERE r.analysisId = a.id
+            ORDER BY r.reviewedAt DESC, a.id ASC
+            """)
+    Slice<RecognitionAnalysisJpaEntity> findReviewed(Pageable page);
+
     @Modifying
     @Query("UPDATE RecognitionAnalysisJpaEntity a SET a.trainingConsent = false WHERE a.userId = :userId AND a.trainingConsent = true")
     int withdrawConsent(@Param("userId") Long userId);

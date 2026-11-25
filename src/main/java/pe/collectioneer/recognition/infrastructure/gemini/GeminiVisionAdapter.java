@@ -163,7 +163,7 @@ public class GeminiVisionAdapter implements VisionModelPort {
                 - search_keywords: up to 8 short terms useful to search a catalogue by name.
                 - image_usable=false when the photo is too blurry, dark or cropped to judge.
                 - detected=false when no product is shown; is_collectible=false for ordinary goods.
-                - catalog_category: choose the closest of the catalogue categories, or null if none fits.
+                - catalog_category: the id of the closest catalogue category from the list below, copied exactly, or null if none fits.
                 Catalogue categories: %s
                 """.formatted(catalogCategories.isEmpty() ? "(none registered)" : String.join(" | ", catalogCategories));
     }

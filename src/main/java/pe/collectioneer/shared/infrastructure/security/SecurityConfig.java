@@ -140,6 +140,7 @@ public class SecurityConfig {
                                 "/post/*/comments",
                                 "/collectible/*/reviews",
                                 "/api/v1/recognition/status",
+                                "/api/v1/categories",
                                 "/api/v1/auth/oauth/providers"
                         ).permitAll()
 

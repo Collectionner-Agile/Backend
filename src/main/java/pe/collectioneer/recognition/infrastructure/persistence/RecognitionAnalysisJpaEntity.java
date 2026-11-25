@@ -56,13 +56,19 @@ public class RecognitionAnalysisJpaEntity {
     @Column(name = "analyzed_at", nullable = false)
     private Instant analyzedAt;
 
+    /** Taxonomy slug the model's catalogue category resolved to (V11); null when none. */
+    @Column(name = "category_slug", length = 60)
+    private String categorySlug;
+
     protected RecognitionAnalysisJpaEntity() {
     }
 
     RecognitionAnalysisJpaEntity(UUID id, Long userId, boolean detected, String productName, String category,
                                  String catalogCategory, String brand, String model, Double confidence,
                                  Long matchedCollectibleId, String purchaseStatus, String modelVersion,
-                                 boolean trainingConsent, Long publishedCollectibleId, Instant analyzedAt) {
+                                 boolean trainingConsent, Long publishedCollectibleId, Instant analyzedAt,
+                                 String categorySlug) {
+        this.categorySlug = categorySlug;
         this.id = id;
         this.userId = userId;
         this.detected = detected;
@@ -95,6 +101,7 @@ public class RecognitionAnalysisJpaEntity {
     public boolean isTrainingConsent() { return trainingConsent; }
     public Long getPublishedCollectibleId() { return publishedCollectibleId; }
     public Instant getAnalyzedAt() { return analyzedAt; }
+    public String getCategorySlug() { return categorySlug; }
 
     void setPublishedCollectibleId(Long publishedCollectibleId) {
         this.publishedCollectibleId = publishedCollectibleId;

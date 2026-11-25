@@ -63,6 +63,10 @@ public class CollectibleJpaEntity {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
+    /** Taxonomy entry resolved from {@code category} on every save; null when it matches none. */
+    @Column(name = "category_id")
+    private Long categoryId;
+
     /** Derived from name, description and category on every write; see {@link SearchText}. */
     @Column(name = "search_text", columnDefinition = "TEXT")
     private String searchText;
@@ -77,6 +81,8 @@ public class CollectibleJpaEntity {
     }
 
     public String getSearchText() { return searchText; }
+    public Long getCategoryId() { return categoryId; }
+    public void setCategoryId(Long categoryId) { this.categoryId = categoryId; }
 
     public CollectibleJpaEntity(
             Long id,

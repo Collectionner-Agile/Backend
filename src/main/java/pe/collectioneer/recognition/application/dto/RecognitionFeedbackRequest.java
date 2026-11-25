@@ -10,5 +10,11 @@ public record RecognitionFeedbackRequest(
         @JsonProperty("collectible_id") Long collectibleId,
         @JsonProperty("corrected_name") String correctedName,
         @JsonProperty("corrected_category") String correctedCategory,
-        Boolean implicit
-) {}
+        Boolean implicit,
+        // Taxonomy slug picked from GET /api/v1/categories; preferred over the free text.
+        @JsonProperty("corrected_category_slug") String correctedCategorySlug
+) {
+    public RecognitionFeedbackRequest(String verdict, Long collectibleId, String correctedName, String correctedCategory, Boolean implicit) {
+        this(verdict, collectibleId, correctedName, correctedCategory, implicit, null);
+    }
+}

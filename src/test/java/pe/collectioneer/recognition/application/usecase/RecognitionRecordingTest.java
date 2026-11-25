@@ -4,7 +4,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import pe.collectioneer.auction.domain.repository.AuctionRepositoryPort;
+import pe.collectioneer.catalog.domain.repository.CategoryRepositoryPort;
 import pe.collectioneer.catalog.domain.repository.CollectibleRepositoryPort;
+import pe.collectioneer.catalog.domain.service.CategoryResolver;
 import pe.collectioneer.recognition.domain.model.RecognitionAnalysis;
 import pe.collectioneer.recognition.domain.model.VisualIdentification;
 import pe.collectioneer.recognition.domain.repository.VisionModelPort;
@@ -44,7 +46,9 @@ class RecognitionRecordingTest {
         when(limiter.acquire(any())).thenReturn(new RecognitionRateLimiter.Permit(1L));
         RecognitionResultCache cache = mock(RecognitionResultCache.class);
         when(cache.get(any(), any())).thenReturn(Optional.empty());
-        useCase = new RecognizeProductUseCase(vision, collectibles, auctions, limiter, cache, recorder, 5_242_880);
+        CategoryRepositoryPort categories = mock(CategoryRepositoryPort.class);
+        when(categories.resolver()).thenReturn(new CategoryResolver(List.of()));
+        useCase = new RecognizeProductUseCase(vision, collectibles, categories, auctions, limiter, cache, recorder, 5_242_880);
     }
 
     @Test

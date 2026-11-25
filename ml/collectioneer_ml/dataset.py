@@ -140,3 +140,66 @@ def write_manifest(parts: Split, out_dir: Path, seed: int) -> Path:
     labels = sorted({row.label for row in parts.train + parts.validation + parts.test})
     (out_dir / "labels.json").write_text(json.dumps({"labels": labels, "seed": seed}, indent=2), encoding="utf-8")
     return manifest
+
+
+# --- Taxonomy, metadata and golden-set guards (plan phase 2) -----------------------------
+
+TAXONOMY = Path(__file__).resolve().parents[2] / "src" / "main" / "resources" / "taxonomy" / "categories-v1.json"
+MIN_TARGET_IMAGES_PER_CLASS = 100
+MIN_TARGET_SOURCES_PER_CLASS = 20
+
+
+def load_taxonomy(path: Path = TAXONOMY) -> list[str]:
+    """Slugs of the fixed taxonomy, the only valid labels (same file the backend seeds from)."""
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return [entry["slug"] for entry in data["categories"]]
+
+
+def _jpeg_segments(data: bytes):
+    """Yields (marker, start, end) for JPEG header segments up to the start of scan."""
+    if data[:2] != b"\xff\xd8":
+        raise ValueError("not a JPEG")
+    i = 2
+    while i + 4 <= len(data):
+        if data[i] != 0xFF:
+            raise ValueError("corrupt JPEG segment")
+        marker = data[i + 1]
+        if marker == 0xDA:  # start of scan: image data follows, no more metadata
+            return
+        length = int.from_bytes(data[i + 2:i + 4], "big")
+        yield marker, i, i + 2 + length
+        i += 2 + length
+
+
+# APP1 carries EXIF (camera, GPS, date) and XMP; APP13 carries IPTC/Photoshop data.
+_METADATA_MARKERS = {0xE1, 0xED}
+
+
+def jpeg_has_metadata(data: bytes) -> bool:
+    try:
+        return any(marker in _METADATA_MARKERS for marker, _, _ in _jpeg_segments(data))
+    except ValueError:
+        return False
+
+
+def strip_jpeg_metadata(data: bytes) -> bytes:
+    """Same image without EXIF/XMP/IPTC segments (GPS position, device, owner name...).
+    Pixels and the ICC colour profile (APP2) are untouched, so nothing is re-encoded."""
+    kept = bytearray(data[:2])
+    end = 2
+    for marker, start, end in _jpeg_segments(data):
+        if marker not in _METADATA_MARKERS:
+            kept += data[start:end]
+    kept += data[end:]
+    return bytes(kept)
+
+
+def exclude(samples: list[Sample], manifest: Path) -> tuple[list[Sample], int]:
+    """Drops every sample of an object (or byte-identical file) that is in the golden set, so the
+    model never trains on what it will be judged on."""
+    with manifest.open(encoding="utf-8") as handle:
+        rows = list(csv.DictReader(handle))
+    hashes = {row["sha256"] for row in rows}
+    objects = {row["source_id"] for row in rows}
+    kept = [s for s in samples if s.sha256 not in hashes and s.source_id not in objects]
+    return kept, len(samples) - len(kept)

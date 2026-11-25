@@ -8,6 +8,15 @@ public record CatalogCandidate(
         String category,
         String imageUrl,
         Long openAuctionId,
-        boolean auctionOpen
+        boolean auctionOpen,
+        String categorySlug
 ) {
+    public CatalogCandidate(Long collectibleId, String name, String description, String category, String imageUrl,
+                            Long openAuctionId, boolean auctionOpen) {
+        this(collectibleId, name, description, category, imageUrl, openAuctionId, auctionOpen, null);
+    }
+
+    public CatalogCandidate withAuction(Long auctionId, boolean open) {
+        return new CatalogCandidate(collectibleId, name, description, category, imageUrl, auctionId, open, categorySlug);
+    }
 }
