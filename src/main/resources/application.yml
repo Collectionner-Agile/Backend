@@ -75,6 +75,17 @@ recognition:
   rate-limit:
     max-requests: ${RECOGNITION_MAX_REQUESTS_PER_WINDOW:10}
     window-minutes: ${RECOGNITION_WINDOW_MINUTES:60}
+  # Consented training photos: 24 months, or until the user withdraws consent.
+  training-retention-days: ${RECOGNITION_TRAINING_RETENTION_DAYS:730}
+  training-storage:
+    # "database" keeps photos in recognition_training_images.content (local/tests);
+    # "supabase" uploads them to a private Storage bucket and keeps only the key.
+    provider: ${RECOGNITION_TRAINING_STORAGE:database}
+    supabase:
+      url: ${SUPABASE_URL:}
+      # Server-side secret, like GEMINI_API_KEY. Never ship it in the app.
+      service-key: ${SUPABASE_SERVICE_ROLE_KEY:}
+      bucket: ${RECOGNITION_TRAINING_BUCKET:recognition-training}
 
 frontend:
   url: ${FRONTEND_URL:http://localhost:3000}

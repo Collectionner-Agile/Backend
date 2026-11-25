@@ -32,6 +32,25 @@ Use the Supabase **Session pooler** connection shown in Project → Connect when
 
 The `supabase` Spring profile requires database and JWT secrets. It uses a five-connection Hikari pool and Flyway baseline version 6 because schema versions `V1`–`V6` were provisioned in Supabase before the API service starts. Empty databases still run the full Flyway migration chain.
 
+## Recognition training photos (Storage)
+
+Consented scan photos go to a **private** Storage bucket instead of the database once
+`RECOGNITION_TRAINING_STORAGE=supabase` is set:
+
+| Variable | Value |
+| --- | --- |
+| `RECOGNITION_TRAINING_STORAGE` | `supabase` (default `database` keeps them in `recognition_training_images.content`) |
+| `SUPABASE_URL` | `https://<project-ref>.supabase.co` |
+| `SUPABASE_SERVICE_ROLE_KEY` | service-role secret, server only, never in the app |
+| `RECOGNITION_TRAINING_BUCKET` | `recognition-training` (create it first, **private**, no public URL) |
+| `RECOGNITION_TRAINING_RETENTION_DAYS` | `730` |
+
+Objects are named `<analysis_id>.jpg|png|webp`; the row keeps the key (V10). A daily job
+deletes photos past retention and moves rows that still hold bytes to the bucket. Withdrawing
+consent (`DELETE /api/v1/recognition/training-data`) and deleting the account delete the
+objects before the rows, so a Storage outage makes those requests fail and retry instead of
+leaving orphaned photos.
+
 ## API documentation
 
 The backend container is not deployed yet. Once deployed at `<backend-origin>`, publish and verify:

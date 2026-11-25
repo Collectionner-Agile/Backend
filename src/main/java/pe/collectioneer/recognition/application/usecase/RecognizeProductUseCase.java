@@ -4,7 +4,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import pe.collectioneer.auction.domain.model.Auction;
 import pe.collectioneer.auction.domain.repository.AuctionRepositoryPort;
 import pe.collectioneer.catalog.domain.model.CollectibleItem;
@@ -24,23 +23,27 @@ import pe.collectioneer.shared.domain.UnsupportedContentException;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 
 /**
  * Photo → vision model → catalogue match → commercial rules. The conclusion is recorded so later
  * feedback can label it; the image is never logged and is persisted only when the user gave
  * training consent for this analysis.
+ *
+ * <p>Not transactional on purpose: the vision call can take tens of seconds and must not hold a
+ * database connection. Every read and write below runs in its own short transaction.
  */
 @Service
 public class RecognizeProductUseCase {
 
     private static final Logger log = LoggerFactory.getLogger(RecognizeProductUseCase.class);
+    /** Shortlist size fetched from the database; the matcher ranks it and keeps the top 3. */
+    static final int MAX_CANDIDATES = 200;
 
     private final VisionModelPort visionModel;
     private final CollectibleRepositoryPort collectibleRepository;
@@ -71,12 +74,10 @@ public class RecognizeProductUseCase {
         this.clock = Clock.systemUTC();
     }
 
-    @Transactional(readOnly = true)
     public RecognitionResponse execute(Long userId, byte[] image, String idempotencyKey, Locale locale) {
         return execute(userId, image, idempotencyKey, locale, false);
     }
 
-    @Transactional(readOnly = true)
     public RecognitionResponse execute(Long userId, byte[] image, String idempotencyKey, Locale locale, boolean trainingConsent) {
         if (idempotencyKey != null) {
             var cached = resultCache.get(userId, idempotencyKey);
@@ -94,26 +95,19 @@ public class RecognizeProductUseCase {
             throw new ServiceUnavailableException("El reconocimiento por imagen no está configurado en el servidor.", "AI_NOT_CONFIGURED");
         }
 
-        rateLimiter.acquire(userId);
-        List<CollectibleItem> collectibles = collectibleRepository.findAll();
-        List<String> categories = collectibles.stream()
-                .map(CollectibleItem::getCategory)
-                .filter(Objects::nonNull)
-                .map(String::trim)
-                .filter(category -> !category.isEmpty())
-                .distinct()
-                .sorted()
-                .toList();
+        RecognitionRateLimiter.Permit permit = rateLimiter.acquire(userId);
+        List<String> categories = collectibleRepository.findDistinctCategories();
 
         VisualIdentification identification;
         try {
             identification = visionModel.identify(image, mimeType, categories);
         } catch (ServiceUnavailableException ex) {
-            rateLimiter.release(userId);
+            rateLimiter.release(permit);
             throw ex;
         }
 
-        List<CatalogMatch> matches = matcher.match(identification, toCandidates(collectibles));
+        List<CollectibleItem> shortlist = shortlist(identification);
+        List<CatalogMatch> matches = withOpenAuctions(matcher.match(identification, toCandidates(shortlist)), shortlist);
         CommercialDecision decision = rules.decide(identification, matches);
         log.info("Recognition completed: status={} reason={} matches={} model={}",
                 decision.status(), decision.reasonCode(), matches.size(), identification.modelVersion());
@@ -169,23 +163,60 @@ public class RecognizeProductUseCase {
         return visionModel.modelName();
     }
 
-    private List<CatalogCandidate> toCandidates(List<CollectibleItem> collectibles) {
-        Instant now = Instant.now(clock);
-        Map<Long, Auction> openAuctions = auctionRepository.findOpenAuctions().stream()
-                .filter(auction -> auction.isOpen() && auction.getDeadline() != null && auction.getDeadline().isAfter(now))
-                .collect(Collectors.toMap(Auction::getCollectibleId, Function.identity(), (first, second) -> first));
+    /** Pieces sharing at least one informative word with what the model read. */
+    private List<CollectibleItem> shortlist(VisualIdentification identification) {
+        List<String> terms = searchTerms(CatalogMatcher.queryTokens(identification));
+        return terms.isEmpty() ? List.of() : collectibleRepository.findSearchCandidates(terms, MAX_CANDIDATES);
+    }
+
+    /** Two-letter tokens ("de", "ps") match half the catalogue; keep them only if nothing else is left. */
+    static List<String> searchTerms(Set<String> tokens) {
+        List<String> informative = tokens.stream().filter(token -> token.length() >= 3).toList();
+        return informative.isEmpty() ? List.copyOf(tokens) : informative;
+    }
+
+    private static List<CatalogCandidate> toCandidates(List<CollectibleItem> collectibles) {
         return collectibles.stream()
-                .map(item -> {
-                    Auction auction = openAuctions.get(item.getId());
-                    return new CatalogCandidate(
-                            item.getId(),
-                            item.getName(),
-                            item.getDescription(),
-                            item.getCategory(),
-                            item.getPrimaryImageUrl(),
-                            auction != null ? auction.getId() : null,
-                            auction != null);
+                .map(item -> new CatalogCandidate(
+                        item.getId(),
+                        item.getName(),
+                        item.getDescription(),
+                        item.getCategory(),
+                        item.getPrimaryImageUrl(),
+                        null,
+                        false))
+                .toList();
+    }
+
+    /** Looks up auctions only for the few ranked matches, not for the whole catalogue. */
+    private List<CatalogMatch> withOpenAuctions(List<CatalogMatch> matches, List<CollectibleItem> shortlist) {
+        if (matches.isEmpty()) return matches;
+        Map<Long, Long> activeAuctionByCollectible = new HashMap<>();
+        for (CollectibleItem item : shortlist) {
+            if (item.getActiveAuctionId() != null) activeAuctionByCollectible.put(item.getId(), item.getActiveAuctionId());
+        }
+        Instant now = Instant.now(clock);
+        return matches.stream()
+                .map(match -> {
+                    CatalogCandidate candidate = match.candidate();
+                    Long auctionId = activeAuctionByCollectible.get(candidate.collectibleId());
+                    if (auctionId == null) return match;
+                    return auctionRepository.findById(auctionId)
+                            .filter(auction -> isOpenAt(auction, now))
+                            .map(auction -> new CatalogMatch(new CatalogCandidate(
+                                    candidate.collectibleId(),
+                                    candidate.name(),
+                                    candidate.description(),
+                                    candidate.category(),
+                                    candidate.imageUrl(),
+                                    auction.getId(),
+                                    true), match.score()))
+                            .orElse(match);
                 })
                 .toList();
+    }
+
+    private static boolean isOpenAt(Auction auction, Instant now) {
+        return auction.isOpen() && auction.getDeadline() != null && auction.getDeadline().isAfter(now);
     }
 }

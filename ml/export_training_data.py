@@ -9,6 +9,11 @@ Writes ``data/raw/<label>/<source_id>/<analysis_id>.jpg`` for confirmed scans an
 ``prepare_dataset.py`` reads. Only analyses whose user gave training consent have
 a stored photo; everything else is skipped. Re-running is safe: files already
 written are left as they are. Use a read-only database role.
+
+Since V10 a photo can live in the private Supabase Storage bucket instead of the
+row (``storage_key``). Those are downloaded with ``SUPABASE_URL`` and
+``SUPABASE_SERVICE_ROLE_KEY`` (and ``RECOGNITION_TRAINING_BUCKET``, default
+``recognition-training``); keep that key on the machine that runs the export.
 """
 
 from __future__ import annotations
@@ -17,6 +22,8 @@ import argparse
 import json
 import os
 import sys
+import urllib.parse
+import urllib.request
 from collections import Counter
 from pathlib import Path
 
@@ -27,7 +34,7 @@ SELECT a.id::text, a.user_id, a.training_consent, i.mime_type, a.catalog_categor
        a.matched_collectible_id, mc.category,
        f.verdict, COALESCE(f.implicit, FALSE), f.collectible_id, fc.category, f.corrected_category,
        a.published_collectible_id, pc.category,
-       i.content
+       i.content, i.storage_key
 FROM recognition_analyses a
 JOIN recognition_training_images i ON i.analysis_id = a.id
 LEFT JOIN recognition_feedback f ON f.analysis_id = a.id
@@ -37,6 +44,19 @@ LEFT JOIN collectibles pc ON pc.id = a.published_collectible_id
 WHERE a.training_consent
 ORDER BY a.analyzed_at
 """
+
+
+def download(key: str) -> bytes:
+    """Fetches one photo from the private bucket with the service-role key."""
+    base = os.environ.get("SUPABASE_URL", "").rstrip("/")
+    secret = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
+    if not base or not secret:
+        raise RuntimeError("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required for photos in object storage")
+    bucket = os.environ.get("RECOGNITION_TRAINING_BUCKET", "recognition-training")
+    url = f"{base}/storage/v1/object/{urllib.parse.quote(bucket)}/{urllib.parse.quote(key)}"
+    request = urllib.request.Request(url, headers={"Authorization": f"Bearer {secret}", "apikey": secret})
+    with urllib.request.urlopen(request, timeout=60) as response:
+        return response.read()
 
 
 def main() -> int:
@@ -71,8 +91,10 @@ def main() -> int:
             counts["corrections" if placement.correction else "confirmed"] += 1
             if args.dry_run or target.exists():
                 continue
+            content, storage_key = record[14], record[15]
+            data = bytes(content) if content is not None else download(storage_key)
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(bytes(record[14]))
+            target.write_bytes(data)
     print(json.dumps(dict(counts), indent=2, sort_keys=True))
     return 0
 

@@ -54,7 +54,7 @@ public final class CatalogMatcher {
         return Math.min(1, 0.6 * nameCoverage + 0.3 * queryCoverage + 0.1 * categoryHit);
     }
 
-    static Set<String> queryTokens(VisualIdentification identification) {
+    public static Set<String> queryTokens(VisualIdentification identification) {
         Set<String> query = new LinkedHashSet<>();
         query.addAll(tokens(identification.productName()));
         query.addAll(tokens(identification.brand()));

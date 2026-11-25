@@ -2,10 +2,20 @@ package pe.collectioneer.catalog.domain.repository;
 
 import pe.collectioneer.catalog.domain.model.CollectibleItem;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
 public interface CollectibleRepositoryPort {
+    /** Distinct, non-blank categories in use, sorted. */
+    List<String> findDistinctCategories();
+
+    /**
+     * Up to {@code limit} pieces whose name, description or category contain any of the tokens
+     * (accent-free, lower-case), the ones matching more tokens first. Media is not loaded.
+     */
+    List<CollectibleItem> findSearchCandidates(Collection<String> tokens, int limit);
+
     CollectibleItem save(CollectibleItem collectible);
     Optional<CollectibleItem> findById(Long id);
     List<CollectibleItem> findAll();
