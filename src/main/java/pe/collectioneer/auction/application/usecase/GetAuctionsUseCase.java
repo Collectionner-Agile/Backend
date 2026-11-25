@@ -31,8 +31,41 @@ public class GetAuctionsUseCase {
 
     @Transactional(readOnly = true)
     public List<AuctionResponse> execute() {
-        List<Auction> auctions = auctionRepository.findAll();
+        return toResponses(auctionRepository.findAll());
+    }
 
+    /**
+     * The current user's auctions: {@code bidder} (they bid on, latest deadline first),
+     * {@code seller} (they created) or {@code won} (settled with them as winner).
+     */
+    @Transactional(readOnly = true)
+    public List<AuctionResponse> mine(Long userId, String role) {
+        List<Auction> auctions = switch (role == null ? "bidder" : role) {
+            case "bidder" -> auctionRepository.findByBidderId(userId);
+            case "seller" -> auctionRepository.findByAuctioneerId(userId);
+            case "won" -> auctionRepository.findByBidderId(userId).stream()
+                    .filter(a -> userId.equals(a.getWinnerId()))
+                    .toList();
+            default -> throw new pe.collectioneer.shared.domain.BusinessRuleValidationException(
+                    "role debe ser bidder, seller o won.", "INVALID_AUCTION_ROLE");
+        };
+        return toResponses(auctions);
+    }
+
+    /** One page of auctions by status (open, closed or all), optionally of one community. */
+    @Transactional(readOnly = true)
+    public pe.collectioneer.shared.domain.PageResult<AuctionResponse> page(String status, Long communityId, int page, int size) {
+        pe.collectioneer.shared.domain.PageResult.bounds(page, size);
+        String normalized = status == null ? "open" : status.trim().toLowerCase(java.util.Locale.ROOT);
+        if (!java.util.Set.of("open", "closed", "all").contains(normalized)) {
+            throw new pe.collectioneer.shared.domain.BusinessRuleValidationException(
+                    "status debe ser open, closed o all.", "INVALID_AUCTION_STATUS");
+        }
+        var found = auctionRepository.page(normalized, communityId, java.time.Instant.now(), page, size);
+        return new pe.collectioneer.shared.domain.PageResult<>(toResponses(found.items()), found.page(), found.size(), found.hasNext());
+    }
+
+    private List<AuctionResponse> toResponses(List<Auction> auctions) {
         Map<Long, String> userNames = new HashMap<>();
         Map<Long, String> collectibleNames = new HashMap<>();
         Map<Long, String> collectibleImages = new HashMap<>();

@@ -24,6 +24,13 @@ public interface CollectibleRepositoryPort {
     /** Taxonomy slug of each piece that has one; pieces without a mapped category are absent. */
     java.util.Map<Long, String> findCategorySlugs(Collection<Long> collectibleIds);
 
+    /** One page of the catalogue matching {@code query}, without photos loaded. */
+    pe.collectioneer.shared.domain.PageResult<CollectibleItem> search(
+            pe.collectioneer.catalog.domain.model.CollectibleQuery query, int page, int size);
+
+    /** Pieces and estimated value per category, for everyone or one owner. */
+    List<pe.collectioneer.catalog.domain.model.CategoryStats> categoryStats(Long ownerId);
+
     CollectibleItem save(CollectibleItem collectible);
     Optional<CollectibleItem> findById(Long id);
     List<CollectibleItem> findAll();

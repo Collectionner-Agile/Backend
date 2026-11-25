@@ -48,6 +48,23 @@ public class AuctionController {
         return ResponseEntity.ok(list);
     }
 
+    @GetMapping("/search")
+    @Operation(summary = "Subastas paginadas por estado: open (cierran antes primero), closed o all")
+    public ResponseEntity<pe.collectioneer.shared.domain.PageResult<AuctionResponse>> search(
+            @RequestParam(defaultValue = "open") String status,
+            @RequestParam(required = false) Long communityId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return ResponseEntity.ok(getAuctionsUseCase.page(status, communityId, page, size));
+    }
+
+    @GetMapping("/mine")
+    @Operation(summary = "Mis subastas: en las que pujé (bidder), las que creé (seller) o las que gané (won)")
+    public ResponseEntity<List<AuctionResponse>> mine(@RequestParam(defaultValue = "bidder") String role) {
+        return ResponseEntity.ok(getAuctionsUseCase.mine(
+                pe.collectioneer.shared.infrastructure.security.SecurityUtils.getRequiredCurrentUserId(), role));
+    }
+
     @GetMapping("/{id}")
     @Operation(summary = "Obtener detalle de subasta por ID con historial de pujas")
     public ResponseEntity<AuctionResponse> getAuctionById(@PathVariable Long id) {

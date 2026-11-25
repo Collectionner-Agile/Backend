@@ -16,14 +16,24 @@ public class UserController {
     private final GetUserProfileUseCase getUserProfileUseCase;
     private final pe.collectioneer.identity.application.usecase.UpdateUserProfileUseCase updateUserProfileUseCase;
     private final pe.collectioneer.identity.application.usecase.DeleteUserAccountUseCase deleteUserAccountUseCase;
+    private final pe.collectioneer.identity.application.usecase.UploadAvatarUseCase uploadAvatarUseCase;
 
     public UserController(
             GetUserProfileUseCase getUserProfileUseCase,
             pe.collectioneer.identity.application.usecase.UpdateUserProfileUseCase updateUserProfileUseCase,
-            pe.collectioneer.identity.application.usecase.DeleteUserAccountUseCase deleteUserAccountUseCase) {
+            pe.collectioneer.identity.application.usecase.DeleteUserAccountUseCase deleteUserAccountUseCase,
+            pe.collectioneer.identity.application.usecase.UploadAvatarUseCase uploadAvatarUseCase) {
         this.getUserProfileUseCase = getUserProfileUseCase;
         this.updateUserProfileUseCase = updateUserProfileUseCase;
         this.deleteUserAccountUseCase = deleteUserAccountUseCase;
+        this.uploadAvatarUseCase = uploadAvatarUseCase;
+    }
+
+    @PutMapping("/api/v1/users/me/avatar")
+    @Operation(summary = "Subir o reemplazar la foto de perfil (JPEG, PNG o WebP, hasta 2 MB)")
+    public ResponseEntity<UserResponse> uploadAvatar(
+            @jakarta.validation.Valid @RequestBody pe.collectioneer.identity.application.dto.AvatarUploadRequest request) {
+        return ResponseEntity.ok(uploadAvatarUseCase.execute(SecurityUtils.getRequiredCurrentUserId(), request));
     }
 
     @GetMapping("/api/v1/users/{id}")

@@ -135,8 +135,8 @@ public class MediaEmbeddingJdbcAdapter implements MediaEmbeddingRepositoryPort {
 
     @Override
     public Optional<StoredMedia> findMedia(long mediaAssetId) {
-        return jdbc.query("SELECT media_url, content_type FROM media_assets WHERE id = ?",
-                        (rs, i) -> new StoredMedia(rs.getString(1), rs.getString(2)), mediaAssetId)
+        return jdbc.query("SELECT media_url, content_type, storage_key FROM media_assets WHERE id = ?",
+                        (rs, i) -> new StoredMedia(rs.getString(1), rs.getString(2), rs.getString(3)), mediaAssetId)
                 .stream().findFirst();
     }
 

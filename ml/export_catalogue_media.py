@@ -4,11 +4,12 @@
     DATABASE_URL=postgresql://user:pass@host:5432/collectioneer \\
         python export_catalogue_media.py --out data/catalogue [--dry-run]
 
-Writes ``<out>/<collectible_id>/<media_id>.<ext>`` for every photo uploaded through the API
-(``media_assets.media_url`` holding a ``data:image/...;base64,`` URI), the layout
-benchmark_embeddings.py reads. External URLs are not downloaded, matching what the backend
-indexes. These are public catalogue photos, not user scans. Re-running skips files already
-written. Use a read-only database role.
+Writes ``<out>/<collectible_id>/<media_id>.<ext>`` for every photo uploaded through the API,
+the layout benchmark_embeddings.py reads: inline ones (``data:image/...;base64,`` URIs) are
+decoded, and those in the media bucket (``storage_key`` set, V15) are downloaded from their public
+URL. Other external URLs are not downloaded, matching what the backend indexes. These are
+public catalogue photos, not user scans. Re-running skips files already written. Use a
+read-only database role.
 """
 
 from __future__ import annotations
@@ -23,7 +24,7 @@ from pathlib import Path
 
 EXTENSIONS = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}
 QUERY = """
-    SELECT m.id, m.collectible_id, m.media_url
+    SELECT m.id, m.collectible_id, m.media_url, m.storage_key, m.content_type
     FROM media_assets m
     WHERE m.collectible_id IS NOT NULL
     ORDER BY m.collectible_id, m.id
@@ -47,6 +48,18 @@ def decode(url: str) -> tuple[bytes, str] | None:
     return (content, extension) if content else None
 
 
+def download(url: str, content_type: str | None) -> tuple[bytes, str] | None:
+    """A photo from our own public bucket (only rows that have a storage key get here)."""
+    extension = EXTENSIONS.get((content_type or "").lower())
+    if extension is None or not url.startswith("https://"):
+        return None
+    import urllib.request
+
+    with urllib.request.urlopen(url, timeout=60) as response:
+        content = response.read()
+    return (content, extension) if content else None
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--out", type=Path, required=True)
@@ -67,8 +80,8 @@ def main() -> int:
     pieces: set[int] = set()
     with psycopg.connect(url) as connection, connection.cursor(name="catalogue_export") as cursor:
         cursor.execute(QUERY)
-        for media_id, collectible_id, media_url in cursor:
-            decoded = decode(media_url)
+        for media_id, collectible_id, media_url, storage_key, content_type in cursor:
+            decoded = download(media_url, content_type) if storage_key else decode(media_url)
             if decoded is None:
                 counts["skipped_not_uploaded_image"] += 1
                 continue

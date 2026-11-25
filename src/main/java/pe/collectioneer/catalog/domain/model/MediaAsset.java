@@ -11,6 +11,14 @@ public class MediaAsset {
     private String mediaUrl;
     private String contentType;
     private Instant createdAt;
+    /** Object key in media storage (V15); null for inline data: URIs. */
+    private String storageKey;
+
+    public MediaAsset(Long id, Long collectibleId, Long uploaderId, String mediaName, String mediaUrl, String contentType,
+                      Instant createdAt, String storageKey) {
+        this(id, collectibleId, uploaderId, mediaName, mediaUrl, contentType, createdAt);
+        this.storageKey = storageKey;
+    }
 
     public MediaAsset(Long id, Long collectibleId, Long uploaderId, String mediaName, String mediaUrl, String contentType, Instant createdAt) {
         this.id = id;
@@ -26,6 +34,11 @@ public class MediaAsset {
         return new MediaAsset(null, collectibleId, uploaderId, mediaName, mediaUrl, contentType, Instant.now());
     }
 
+    public static MediaAsset create(Long collectibleId, Long uploaderId, String mediaName, String mediaUrl, String contentType,
+                                    String storageKey) {
+        return new MediaAsset(null, collectibleId, uploaderId, mediaName, mediaUrl, contentType, Instant.now(), storageKey);
+    }
+
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
     public Long getCollectibleId() { return collectibleId; }
@@ -34,4 +47,5 @@ public class MediaAsset {
     public String getMediaUrl() { return mediaUrl; }
     public String getContentType() { return contentType; }
     public Instant getCreatedAt() { return createdAt; }
+    public String getStorageKey() { return storageKey; }
 }

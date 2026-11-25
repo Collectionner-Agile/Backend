@@ -117,6 +117,9 @@ public class SecurityConfig {
                                 "/api/v1/auth/oauth/start/*"
                         ).permitAll()
 
+                        // The user's own auctions are private even though other auction reads are public.
+                        .requestMatchers(HttpMethod.GET, "/api/v1/auctions/mine").authenticated()
+
                         // Read-only catalog, communities, auctions, posts, comments
                         .requestMatchers(HttpMethod.GET,
                                 "/user/*",

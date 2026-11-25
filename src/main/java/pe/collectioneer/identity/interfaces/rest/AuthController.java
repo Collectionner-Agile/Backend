@@ -29,6 +29,9 @@ public class AuthController {
     private final DeleteUserAccountUseCase deleteUserAccountUseCase;
     private final OAuthTicketService oauthTickets;
 
+    @org.springframework.beans.factory.annotation.Value("${mail.provider:none}")
+    private String mailProvider = "none";
+
     public AuthController(
             LoginUseCase loginUseCase,
             RegisterUserUseCase registerUserUseCase,
@@ -74,8 +77,11 @@ public class AuthController {
     @Operation(summary = "Solicitar recuperación de contraseña (anti-enumeración)")
     public ResponseEntity<Map<String, String>> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
         forgotPasswordUseCase.execute(request);
+        // Same answer whether or not the address exists (no account enumeration).
         return ResponseEntity.ok(Map.of(
-                "message", "Solicitud recibida. El canal para entregar instrucciones de recuperación aún no está configurado."
+                "message", "none".equalsIgnoreCase(mailProvider.trim())
+                        ? "Solicitud recibida. El canal para entregar instrucciones de recuperación aún no está configurado."
+                        : "Si el correo está registrado, te enviaremos un código para restablecer tu contraseña."
         ));
     }
 

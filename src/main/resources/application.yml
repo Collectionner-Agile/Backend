@@ -61,6 +61,21 @@ auth:
   password-reset:
     expose-token-in-local: false
 
+# Outgoing e-mail. "none" (default) sends nothing; "log" prints messages to the log and is
+# refused outside the local/dev/test profiles (they contain reset codes); "smtp" uses spring.mail.
+mail:
+  provider: ${MAIL_PROVIDER:none}
+  from: ${MAIL_FROM:Collectioneer <no-reply@collectioneer.pe>}
+  # Where the reset link points (web page that accepts ?token=); the code is in the e-mail too.
+  reset-url: ${MAIL_RESET_URL:${FRONTEND_URL:http://localhost:3000}/reset-password}
+  # Only for provider smtp (any SMTP service: Resend, SendGrid, SES, Brevo...). STARTTLS required.
+  # Not under spring.mail on purpose: that would add a mail health check that fails while unset.
+  smtp:
+    host: ${SMTP_HOST:}
+    port: ${SMTP_PORT:587}
+    username: ${SMTP_USERNAME:}
+    password: ${SMTP_PASSWORD:}
+
 oauth:
   enabled: ${OAUTH_ENABLED:false}
 
@@ -125,6 +140,24 @@ recognition:
       # Server-side secret, like GEMINI_API_KEY. Never ship it in the app.
       service-key: ${SUPABASE_SERVICE_ROLE_KEY:}
       bucket: ${RECOGNITION_TRAINING_BUCKET:recognition-training}
+
+# Catalogue photos and avatars (V15). "database" keeps them inline as data: URIs (local, tests);
+# "supabase" uploads them to a PUBLIC Storage bucket and stores only the URL. Existing inline
+# images are moved in the background once supabase is on.
+media:
+  storage:
+    provider: ${MEDIA_STORAGE_PROVIDER:database}
+    supabase:
+      url: ${SUPABASE_URL:}
+      # Server-side secret: never in the app.
+      service-key: ${SUPABASE_SERVICE_ROLE_KEY:}
+      bucket: ${MEDIA_STORAGE_BUCKET:catalog-media}
+
+# Expired auctions are closed and their winner fixed by a background job (V14).
+auctions:
+  settlement:
+    enabled: ${AUCTIONS_SETTLEMENT_ENABLED:true}
+    poll-ms: ${AUCTIONS_SETTLEMENT_POLL_MS:60000}
 
 frontend:
   url: ${FRONTEND_URL:http://localhost:3000}
