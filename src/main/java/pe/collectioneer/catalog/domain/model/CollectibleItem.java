@@ -22,6 +22,7 @@ public class CollectibleItem {
     private String primaryImageUrl;
     private boolean isLinkedToProcess;
     private Long activeAuctionId;
+    private Long activeSaleId;
     private RatingStats ratingStats;
     private List<String> completeness;
     private List<MediaAsset> mediaAssets;
@@ -120,6 +121,38 @@ public class CollectibleItem {
         this.updatedAt = Instant.now();
     }
 
+    /** Blocks the piece for a fixed-price sale; like an auction, only one process at a time. */
+    public void linkToSale(Long saleId) {
+        if (this.isLinkedToProcess) {
+            throw new BusinessRuleValidationException("La pieza ya se encuentra vinculada a un proceso de subasta o venta activa.", "ALREADY_IN_PROCESS");
+        }
+        this.isLinkedToProcess = true;
+        this.activeSaleId = saleId;
+        this.updatedAt = Instant.now();
+    }
+
+    /** Frees the piece when its sale ends; does nothing if the piece is tied to another process. */
+    public void unlinkFromSale(Long saleId) {
+        if (saleId == null || !saleId.equals(this.activeSaleId)) return;
+        this.isLinkedToProcess = false;
+        this.activeSaleId = null;
+        this.updatedAt = Instant.now();
+    }
+
+    /** A completed sale hands the piece to its buyer. */
+    public void transferTo(Long newOwnerId) {
+        if (newOwnerId == null) {
+            throw new BusinessRuleValidationException("La pieza necesita un nuevo propietario.", "INVALID_OWNER");
+        }
+        this.ownerId = newOwnerId;
+        this.updatedAt = Instant.now();
+    }
+
+    /** Used when rebuilding a stored piece. */
+    public void restoreActiveSaleId(Long activeSaleId) {
+        this.activeSaleId = activeSaleId;
+    }
+
     public void updateDetails(String name, String description, BigDecimal value, String category, Integer eraYear, String primaryImageUrl) {
         if (name == null || name.isBlank()) {
             throw new BusinessRuleValidationException("El título del coleccionable no puede estar vacío.", "INVALID_COLLECTIBLE_NAME");
@@ -170,6 +203,7 @@ public class CollectibleItem {
     public String getPrimaryImageUrl() { return primaryImageUrl; }
     public boolean isLinkedToProcess() { return isLinkedToProcess; }
     public Long getActiveAuctionId() { return activeAuctionId; }
+    public Long getActiveSaleId() { return activeSaleId; }
     public RatingStats getRatingStats() { return ratingStats; }
     public List<String> getCompleteness() { return Collections.unmodifiableList(completeness); }
     public List<MediaAsset> getMediaAssets() { return Collections.unmodifiableList(mediaAssets); }

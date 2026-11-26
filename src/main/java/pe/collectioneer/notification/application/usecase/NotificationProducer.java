@@ -12,6 +12,7 @@ import pe.collectioneer.notification.domain.model.Notification;
 import pe.collectioneer.notification.domain.repository.NotificationRepositoryPort;
 import pe.collectioneer.shared.domain.AuctionClosed;
 import pe.collectioneer.shared.domain.BidPlaced;
+import pe.collectioneer.shared.domain.SaleChanged;
 import pe.collectioneer.social.domain.repository.UserListRepositoryPort;
 
 import java.util.ArrayList;
@@ -30,6 +31,7 @@ public class NotificationProducer {
 
     private static final Logger log = LoggerFactory.getLogger(NotificationProducer.class);
     private static final String AUCTION = "auction";
+    private static final String SALE = "sale";
 
     private final NotificationRepositoryPort notifications;
     private final CollectibleRepositoryPort collectibles;
@@ -63,6 +65,48 @@ public class NotificationProducer {
         } catch (RuntimeException ex) {
             log.warn("Result notifications for auction {} not written: {}", event.auctionId(), ex.getClass().getSimpleName());
         }
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void onSaleChanged(SaleChanged event) {
+        try {
+            notifications.saveAll(forSale(event));
+        } catch (RuntimeException ex) {
+            log.warn("Sale notifications for sale {} not written: {}", event.saleId(), ex.getClass().getSimpleName());
+        }
+    }
+
+    /** Tells the other side of the sale what just happened and what is left for them to do. */
+    List<Notification> forSale(SaleChanged event) {
+        String piece = piece(event.collectibleId());
+        String amount = TransactionalEmails.soles(event.price());
+        String buyer = event.buyerId() == null ? "Un coleccionista"
+                : users.findById(event.buyerId()).map(u -> "@" + u.getUsername()).orElse("Un coleccionista");
+        List<Notification> out = new ArrayList<>();
+        switch (event.kind()) {
+            case PURCHASED -> addIfPresent(out, event.sellerId(), "SALE_PURCHASED", "Compraron «" + piece + "»",
+                    buyer + " la reservó por " + amount + ". Coordina la entrega y confírmala en la app.", event.saleId());
+            case DELIVERY_CONFIRMED -> addIfPresent(out, event.buyerId(), "SALE_DELIVERED", "«" + piece + "» va en camino",
+                    "Quien vende confirmó la entrega. Cuando la recibas, confirma la recepción.", event.saleId());
+            case RECEIPT_CONFIRMED -> addIfPresent(out, event.sellerId(), "SALE_RECEIVED", "Recibieron «" + piece + "»",
+                    buyer + " confirmó la recepción. Falta que confirmes la entrega.", event.saleId());
+            case COMPLETED -> {
+                addIfPresent(out, event.sellerId(), "SALE_COMPLETED", "Venta completada: «" + piece + "»",
+                        "Ambas partes confirmaron. La operación quedó cerrada por " + amount + ".", event.saleId());
+                addIfPresent(out, event.buyerId(), "SALE_COMPLETED", "«" + piece + "» ya es tuya",
+                        "Ambas partes confirmaron. La pieza pasó a tu colección.", event.saleId());
+            }
+            case CANCELLED -> {
+                Long other = event.actorId() != null && event.actorId().equals(event.sellerId()) ? event.buyerId() : event.sellerId();
+                addIfPresent(out, other, "SALE_CANCELLED", "Se anuló la compra de «" + piece + "»",
+                        "La otra parte anuló la operación antes de confirmar la entrega.", event.saleId());
+            }
+        }
+        return out;
+    }
+
+    private static void addIfPresent(List<Notification> out, Long userId, String type, String title, String body, Long saleId) {
+        if (userId != null) out.add(Notification.about(userId, type, title, body, SALE, saleId));
     }
 
     List<Notification> forBid(BidPlaced event) {

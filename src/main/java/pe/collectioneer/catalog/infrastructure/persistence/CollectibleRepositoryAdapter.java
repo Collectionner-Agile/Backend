@@ -197,6 +197,12 @@ public class CollectibleRepositoryAdapter implements CollectibleRepositoryPort {
     }
 
     private CollectibleJpaEntity toEntity(CollectibleItem domain) {
+        CollectibleJpaEntity entity = newEntity(domain);
+        entity.setActiveSaleId(domain.getActiveSaleId());
+        return entity;
+    }
+
+    private CollectibleJpaEntity newEntity(CollectibleItem domain) {
         return new CollectibleJpaEntity(
                 domain.getId(),
                 domain.getOwnerId(),
@@ -241,7 +247,7 @@ public class CollectibleRepositoryAdapter implements CollectibleRepositoryPort {
                 entity.getReviewCount()
         );
 
-        return new CollectibleItem(
+        CollectibleItem item = new CollectibleItem(
                 entity.getId(),
                 entity.getOwnerId(),
                 entity.getCommunityId(),
@@ -260,5 +266,7 @@ public class CollectibleRepositoryAdapter implements CollectibleRepositoryPort {
                 entity.getCreatedAt(),
                 entity.getUpdatedAt()
         );
+        item.restoreActiveSaleId(entity.getActiveSaleId());
+        return item;
     }
 }

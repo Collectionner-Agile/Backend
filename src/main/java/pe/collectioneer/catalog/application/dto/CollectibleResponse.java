@@ -41,7 +41,7 @@ public record CollectibleResponse(
                 item.getDescription(),
                 item.isLinkedToProcess(),
                 item.getActiveAuctionId(),
-                null,
+                item.getActiveSaleId(),
                 null,
                 item.getRatingStats().averageRating(),
                 item.getRatingStats().totalReviews(),
