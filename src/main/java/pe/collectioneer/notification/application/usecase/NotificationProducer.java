@@ -13,6 +13,7 @@ import pe.collectioneer.notification.domain.model.Notification;
 import pe.collectioneer.notification.domain.repository.NotificationRepositoryPort;
 import pe.collectioneer.shared.domain.AuctionClosed;
 import pe.collectioneer.shared.domain.BidPlaced;
+import pe.collectioneer.shared.domain.SaleChanged;
 import pe.collectioneer.social.domain.repository.UserListRepositoryPort;
 
 import java.time.Duration;
@@ -44,6 +45,7 @@ public class NotificationProducer {
 
     private static final Logger log = LoggerFactory.getLogger(NotificationProducer.class);
     private static final String AUCTION = "auction";
+    private static final String SALE = "sale";
     /** Batches waiting to be written; beyond this (database unreachable) they are dropped and logged. */
     private static final int QUEUE_CAPACITY = 1_000;
     private static final Duration SHUTDOWN_WAIT = Duration.ofSeconds(10);
@@ -69,12 +71,12 @@ public class NotificationProducer {
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onBidPlaced(BidPlaced event) {
-        enqueue("Bid", event.auctionId(), () -> forBid(event));
+        enqueue("Bid", AUCTION, event.auctionId(), () -> forBid(event));
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onAuctionClosed(AuctionClosed event) {
-        enqueue("Result", event.auctionId(), () -> forResult(event));
+        enqueue("Result", AUCTION, event.auctionId(), () -> forResult(event));
     }
 
     /**
@@ -104,18 +106,56 @@ public class NotificationProducer {
         }
     }
 
-    private void enqueue(String kind, Long auctionId, Supplier<List<Notification>> batch) {
+    private void enqueue(String kind, String target, Long targetId, Supplier<List<Notification>> batch) {
         try {
             writer.execute(() -> {
                 try {
                     notifications.saveAll(batch.get());
                 } catch (RuntimeException ex) {
-                    log.warn("{} notifications for auction {} not written: {}", kind, auctionId, ex.getClass().getSimpleName());
+                    log.warn("{} notifications for {} {} not written: {}", kind, target, targetId, ex.getClass().getSimpleName());
                 }
             });
         } catch (RejectedExecutionException ex) {
-            log.warn("{} notifications for auction {} not written: queue full or shutting down", kind, auctionId);
+            log.warn("{} notifications for {} {} not written: queue full or shutting down", kind, target, targetId);
         }
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void onSaleChanged(SaleChanged event) {
+        enqueue("Sale", SALE, event.saleId(), () -> forSale(event));
+    }
+
+    /** Tells the other side of the sale what just happened and what is left for them to do. */
+    List<Notification> forSale(SaleChanged event) {
+        String piece = piece(event.collectibleId());
+        String amount = TransactionalEmails.soles(event.price());
+        String buyer = event.buyerId() == null ? "Un coleccionista"
+                : users.findById(event.buyerId()).map(u -> "@" + u.getUsername()).orElse("Un coleccionista");
+        List<Notification> out = new ArrayList<>();
+        switch (event.kind()) {
+            case PURCHASED -> addIfPresent(out, event.sellerId(), "SALE_PURCHASED", "Compraron «" + piece + "»",
+                    buyer + " la reservó por " + amount + ". Coordina la entrega y confírmala en la app.", event.saleId());
+            case DELIVERY_CONFIRMED -> addIfPresent(out, event.buyerId(), "SALE_DELIVERED", "«" + piece + "» va en camino",
+                    "Quien vende confirmó la entrega. Cuando la recibas, confirma la recepción.", event.saleId());
+            case RECEIPT_CONFIRMED -> addIfPresent(out, event.sellerId(), "SALE_RECEIVED", "Recibieron «" + piece + "»",
+                    buyer + " confirmó la recepción. Falta que confirmes la entrega.", event.saleId());
+            case COMPLETED -> {
+                addIfPresent(out, event.sellerId(), "SALE_COMPLETED", "Venta completada: «" + piece + "»",
+                        "Ambas partes confirmaron. La operación quedó cerrada por " + amount + ".", event.saleId());
+                addIfPresent(out, event.buyerId(), "SALE_COMPLETED", "«" + piece + "» ya es tuya",
+                        "Ambas partes confirmaron. La pieza pasó a tu colección.", event.saleId());
+            }
+            case CANCELLED -> {
+                Long other = event.actorId() != null && event.actorId().equals(event.sellerId()) ? event.buyerId() : event.sellerId();
+                addIfPresent(out, other, "SALE_CANCELLED", "Se anuló la compra de «" + piece + "»",
+                        "La otra parte anuló la operación antes de confirmar la entrega.", event.saleId());
+            }
+        }
+        return out;
+    }
+
+    private static void addIfPresent(List<Notification> out, Long userId, String type, String title, String body, Long saleId) {
+        if (userId != null) out.add(Notification.about(userId, type, title, body, SALE, saleId));
     }
 
     List<Notification> forBid(BidPlaced event) {

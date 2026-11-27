@@ -112,6 +112,21 @@ class NotificationConnectionPoolPostgresTest {
                 .containsExactlyInAnyOrder("poolcarol@collectioneer.pe", "poolseller@collectioneer.pe");
     }
 
+    @Test
+    @DisplayName("With a single pooled connection, a purchase still notifies the seller")
+    void saleNotificationsNeedOnlyOneConnection() throws Exception {
+        String seller = register("salepoolseller");
+        String buyer = register("salepoolbuyer");
+        long piece = id(seller, "/api/v1/collectibles",
+                "{\"name\":\"Casio F91W\",\"description\":\"x\",\"communityId\":1,\"value\":100,\"category\":\"Relojes\"}");
+        long sale = id(seller, "/api/v1/sales", "{\"collectibleId\":" + piece + ",\"price\":350}");
+
+        mockMvc.perform(post("/api/v1/sales/" + sale + "/purchase").header(HttpHeaders.AUTHORIZATION, "Bearer " + buyer))
+                .andExpect(status().isOk());
+
+        awaitNotifications("salepoolseller", "SALE_PURCHASED");
+    }
+
     private String register(String username) throws Exception {
         RegisterUserRequest request = new RegisterUserRequest(username, username + "@collectioneer.pe", "Password123!", username);
         return objectMapper.readTree(mockMvc.perform(post("/api/v1/auth/register")
