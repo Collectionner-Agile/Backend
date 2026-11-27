@@ -18,8 +18,9 @@ public class NotificationRepositoryAdapter implements NotificationRepositoryPort
     private EntityManager entityManager;
 
     /**
-     * Its own transaction: callers are after-commit listeners, whose original transaction is
-     * already over, and a failure here must not affect anything else.
+     * Its own transaction: a failure here must not affect anything else. Do not call it from an
+     * after-commit callback: the finished transaction still holds its connection there, so this
+     * would need a second one from the pool.
      */
     @Override
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)

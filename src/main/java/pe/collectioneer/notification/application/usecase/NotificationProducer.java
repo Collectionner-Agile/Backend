@@ -1,5 +1,6 @@
 package pe.collectioneer.notification.application.usecase;
 
+import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -14,22 +15,41 @@ import pe.collectioneer.shared.domain.AuctionClosed;
 import pe.collectioneer.shared.domain.BidPlaced;
 import pe.collectioneer.social.domain.repository.UserListRepositoryPort;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.function.Supplier;
 
 /**
  * Writes in-app notifications where things happen: bids (outbid, new bid on my auction, new bid
- * on an auction I watch) and auction results (won, lost, sold, unsold, ended). Runs after the
+ * on an auction I watch) and auction results (won, lost, sold, unsold, ended). Queued after the
  * triggering transaction commits; the writes get their own transaction (the repository's), and a
  * failure is logged and never undoes the bid or the settlement.
+ *
+ * <p>Written by a single background thread, never in the after-commit callback itself: there the
+ * committed transaction still holds its pooled connection, so writing would need a second one, and
+ * a few simultaneous bids could exhaust a small pool waiting for each other. One thread also keeps
+ * the notifications in the order of their events and uses at most one connection at a time.
  */
 @Service
 public class NotificationProducer {
 
     private static final Logger log = LoggerFactory.getLogger(NotificationProducer.class);
     private static final String AUCTION = "auction";
+    /** Batches waiting to be written; beyond this (database unreachable) they are dropped and logged. */
+    private static final int QUEUE_CAPACITY = 1_000;
+    private static final Duration SHUTDOWN_WAIT = Duration.ofSeconds(10);
+
+    private final ThreadPoolExecutor writer = new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS,
+            new ArrayBlockingQueue<>(QUEUE_CAPACITY), Thread.ofPlatform().name("notification-writer").factory());
 
     private final NotificationRepositoryPort notifications;
     private final CollectibleRepositoryPort collectibles;
@@ -49,19 +69,52 @@ public class NotificationProducer {
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onBidPlaced(BidPlaced event) {
-        try {
-            notifications.saveAll(forBid(event));
-        } catch (RuntimeException ex) {
-            log.warn("Bid notifications for auction {} not written: {}", event.auctionId(), ex.getClass().getSimpleName());
-        }
+        enqueue("Bid", event.auctionId(), () -> forBid(event));
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onAuctionClosed(AuctionClosed event) {
+        enqueue("Result", event.auctionId(), () -> forResult(event));
+    }
+
+    /**
+     * Waits until everything queued before this call has been written (or has failed and been
+     * logged). False if that did not happen in time.
+     */
+    public boolean awaitPending(Duration timeout) throws InterruptedException {
         try {
-            notifications.saveAll(forResult(event));
-        } catch (RuntimeException ex) {
-            log.warn("Result notifications for auction {} not written: {}", event.auctionId(), ex.getClass().getSimpleName());
+            // One thread, first in first out: this empty task runs after all earlier ones.
+            writer.submit(() -> { }).get(timeout.toMillis(), TimeUnit.MILLISECONDS);
+            return true;
+        } catch (ExecutionException | TimeoutException | RejectedExecutionException ex) {
+            return false;
+        }
+    }
+
+    @PreDestroy
+    void shutdown() {
+        writer.shutdown();
+        try {
+            if (!writer.awaitTermination(SHUTDOWN_WAIT.toMillis(), TimeUnit.MILLISECONDS)) {
+                log.warn("Shutting down with {} notification batches not written", writer.shutdownNow().size());
+            }
+        } catch (InterruptedException ex) {
+            writer.shutdownNow();
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private void enqueue(String kind, Long auctionId, Supplier<List<Notification>> batch) {
+        try {
+            writer.execute(() -> {
+                try {
+                    notifications.saveAll(batch.get());
+                } catch (RuntimeException ex) {
+                    log.warn("{} notifications for auction {} not written: {}", kind, auctionId, ex.getClass().getSimpleName());
+                }
+            });
+        } catch (RejectedExecutionException ex) {
+            log.warn("{} notifications for auction {} not written: queue full or shutting down", kind, auctionId);
         }
     }
 
