@@ -16,9 +16,11 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import pe.collectioneer.identity.application.dto.RegisterUserRequest;
+import pe.collectioneer.notification.application.usecase.NotificationProducer;
 import pe.collectioneer.sales.domain.model.Sale;
 import pe.collectioneer.sales.domain.repository.SaleRepositoryPort;
 
+import java.time.Duration;
 import java.time.Instant;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -38,6 +40,7 @@ class SaleIntegrationTest {
     @Autowired private ObjectMapper objectMapper;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private SaleRepositoryPort saleRepository;
+    @Autowired private NotificationProducer producer;
 
     private String seller;
     private String buyer;
@@ -107,6 +110,8 @@ class SaleIntegrationTest {
     }
 
     private JsonNode notifications(String bearer) throws Exception {
+        // Written in the background, after the request answers.
+        assertThat(producer.awaitPending(Duration.ofSeconds(10))).isTrue();
         return body(mockMvc.perform(get("/api/v1/users/me/notifications").header(HttpHeaders.AUTHORIZATION, "Bearer " + bearer))
                 .andExpect(status().isOk())).get("items");
     }
