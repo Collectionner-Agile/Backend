@@ -61,6 +61,12 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _in_order(paths) -> list[Path]:
+    """The same order on every system. Sorting paths ignores case on Windows but not on Linux, and
+    the order decides which copy of a duplicated photo is kept, and so under which label."""
+    return sorted(paths, key=lambda path: (path.name.casefold(), path.name))
+
+
 def scan(root: Path) -> list[Sample]:
     """Indexes curated and corrected images, dropping byte-identical duplicates."""
     samples: list[Sample] = []
@@ -68,9 +74,9 @@ def scan(root: Path) -> list[Sample]:
     for origin, base in (("curated", root), ("correction", root / "corrections")):
         if not base.is_dir():
             continue
-        for label_dir in sorted(p for p in base.iterdir() if p.is_dir() and p.name != "corrections"):
-            for source_dir in sorted(p for p in label_dir.iterdir() if p.is_dir()):
-                for image in sorted(source_dir.iterdir()):
+        for label_dir in _in_order(p for p in base.iterdir() if p.is_dir() and p.name != "corrections"):
+            for source_dir in _in_order(p for p in label_dir.iterdir() if p.is_dir()):
+                for image in _in_order(source_dir.iterdir()):
                     if image.suffix.lower() not in IMAGE_SUFFIXES or not image.is_file():
                         continue
                     digest = _sha256(image)
