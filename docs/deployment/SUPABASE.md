@@ -86,6 +86,51 @@ Expired auctions are closed every minute (`AUCTIONS_SETTLEMENT_ENABLED`, on by d
 highest bid wins, the seller and bidders are notified in the app and by e-mail. Safe with several
 instances (optimistic locking).
 
+## Live auctions (Server-Sent Events)
+
+Clients follow auctions at `GET /api/v1/auctions/{id}/events` (or `/api/v1/auctions/events?ids=1,2`,
+up to 50): `ready`, then `bid`, `closed` and `cancelled` as they happen, and a comment every 25 s.
+Streams last 30 minutes; clients reconnect.
+
+| Variable | Value |
+| --- | --- |
+| `REALTIME_BROKER` | `local` (default): one instance. `postgres`: several instances, via LISTEN/NOTIFY |
+| `REALTIME_DATABASE_URL` / `_USERNAME` / `_PASSWORD` | only for `postgres`; default to the datasource. LISTEN needs a connection that keeps its session: the **direct** connection or the pooler in **session** mode (port 5432), not transaction mode (6543) |
+| `REALTIME_MAX_CONNECTIONS` | open streams per instance, default 1000 (then 503 `REALTIME_BUSY`) |
+| `REALTIME_MAX_CONNECTIONS_PER_CLIENT` | open streams per client address and instance, default 20 (then 429); IPv6 counts per /64; `0` disables |
+| `REALTIME_TIMEOUT_MS` | how long a stream lasts, default 1800000 (30 min); keep it under the host's request limit |
+
+**Client addresses behind a proxy.** `server.forward-headers-strategy=native` (default) takes the
+client address from `X-Forwarded-For` only when the proxy connects from a private network address.
+If the host's proxy connects from a public address, every user looks like the same client and the
+per-client limit applies to all of them together. After deploying, check it: open more than 20
+streams from one network, then open one from a different network. If the second gets 429, set
+`REALTIME_MAX_CONNECTIONS_PER_CLIENT=0` or configure `server.tomcat.remoteip.internal-proxies`.
+Mobile carriers put many users behind one address, so watch for 429s in production.
+
+A client that falls 64 events behind is disconnected; it reconnects and reloads the auction.
+
+Behind a proxy, do not buffer or compress `text/event-stream` (the response sends
+`X-Accel-Buffering: no` for nginx) and keep idle timeouts above 30 s.
+
+## Hosting on Vercel (`Dockerfile.vercel`)
+
+From Vercel's documentation (read 2026-11-27); not tested with a deployment:
+
+- A request, streamed responses included, lasts at most 300 s on Hobby and 800 s on Pro and
+  Enterprise by default
+  ([duration](https://vercel.com/docs/functions/configuring-functions/duration)). Set
+  `REALTIME_TIMEOUT_MS` below your plan's limit (for example `290000` on Hobby) so streams end
+  cleanly and clients reconnect.
+- A container with no traffic scales down: after 5 minutes in production, 30 seconds in previews
+  ([container images](https://vercel.com/docs/functions/runtimes/container)). The pages read do not
+  say whether in-process timers run between requests. Assume the `@Scheduled` jobs (auction
+  settlement every minute, media indexing, housekeeping) **do not run while it is scaled down**:
+  auctions would then close late. Use an always-running host, or move these jobs to an external
+  scheduler before relying on them.
+- With more than one instance, set `REALTIME_BROKER=postgres`. Both stream limits count per
+  instance.
+
 ## Visual retrieval (pgvector)
 
 Migration V13 enables the `vector` extension in the `extensions` schema and creates

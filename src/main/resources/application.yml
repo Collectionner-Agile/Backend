@@ -30,6 +30,9 @@ spring:
 
 server:
   port: ${SERVER_PORT:${PORT:8080}}
+  # "native": X-Forwarded-For/-Proto are believed only when the caller is a proxy on a private
+  # network (Tomcat's default internal-proxies), so a client on the internet cannot forge them.
+  forward-headers-strategy: ${SERVER_FORWARD_HEADERS_STRATEGY:native}
   servlet:
     session:
       cookie:
@@ -152,6 +155,22 @@ media:
       # Server-side secret: never in the app.
       service-key: ${SUPABASE_SERVICE_ROLE_KEY:}
       bucket: ${MEDIA_STORAGE_BUCKET:catalog-media}
+
+# Live auction updates (Server-Sent Events: /api/v1/auctions/{id}/events).
+# broker "local" is enough with one instance; with several, use "postgres" (LISTEN/NOTIFY) and a
+# connection that keeps its session (on Supabase: direct or pooler session mode, port 5432).
+realtime:
+  broker: ${REALTIME_BROKER:local}
+  max-connections: ${REALTIME_MAX_CONNECTIONS:1000}
+  # Per client address (IPv6: per /64). Mobile carriers share addresses among users; 0 = no limit.
+  max-connections-per-client: ${REALTIME_MAX_CONNECTIONS_PER_CLIENT:20}
+  # Streams end after this long; clients reconnect.
+  timeout-ms: ${REALTIME_TIMEOUT_MS:1800000}
+  heartbeat-ms: 25000
+  postgres:
+    url: ${REALTIME_DATABASE_URL:${spring.datasource.url}}
+    username: ${REALTIME_DATABASE_USERNAME:${spring.datasource.username}}
+    password: ${REALTIME_DATABASE_PASSWORD:${spring.datasource.password}}
 
 # Expired auctions are closed and their winner fixed by a background job (V14).
 auctions:

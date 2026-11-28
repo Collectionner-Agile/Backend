@@ -9,6 +9,10 @@ import java.util.Optional;
 public interface AuctionRepositoryPort {
     Auction save(Auction auction);
     Optional<Auction> findById(Long id);
+    /** Cheap existence check (no bids loaded). */
+    default boolean exists(Long id) {
+        return findById(id).isPresent();
+    }
     List<Auction> findAll();
     List<Auction> findOpenAuctions();
     /** Ids of up to {@code limit} auctions still open after their deadline, oldest deadline first. */

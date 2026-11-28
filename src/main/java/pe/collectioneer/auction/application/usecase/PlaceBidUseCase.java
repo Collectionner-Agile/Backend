@@ -58,15 +58,17 @@ public class PlaceBidUseCase {
 
         Auction updatedAuction = auctionRepository.save(auction);
         Bid savedBid = bidRepository.save(newBid);
-        if (events != null) {
-            // Notifications (outbid, new bid) are written after this commits.
-            events.publishEvent(new BidPlaced(auction.getId(), auction.getCollectibleId(), auction.getAuctioneerId(),
-                    currentUserId, request.amount(), previousLeader));
-        }
 
         String bidderName = userRepository.findById(currentUserId)
                 .map(u -> u.getUsername())
                 .orElse("collector_" + currentUserId);
+
+        if (events != null) {
+            // Notifications and the live stream act once this commits.
+            events.publishEvent(new BidPlaced(auction.getId(), auction.getCollectibleId(), auction.getAuctioneerId(),
+                    currentUserId, request.amount(), previousLeader, auction.getBidCount(), bidderName,
+                    savedBid.getCreatedAt() != null ? savedBid.getCreatedAt() : now, auction.getDeadline()));
+        }
 
         return BidResponse.fromDomain(savedBid, bidderName);
     }
