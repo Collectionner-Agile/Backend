@@ -102,6 +102,8 @@ public class SecurityConfig {
                                 "/actuator/health",
                                 "/actuator/info"
                         ).permitAll()
+                        // Metrics and the rest of the server's internals: anyone can register.
+                        .requestMatchers("/actuator/**").hasRole("ADMIN")
 
                         // Authentication endpoints (both canonical and legacy)
                         .requestMatchers(

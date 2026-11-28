@@ -5,5 +5,7 @@ import jakarta.validation.constraints.Size;
 
 public record ChangePasswordRequest(
         @NotBlank String currentPassword,
-        @NotBlank @Size(min = 6, max = 128) String newPassword
+        @NotBlank
+        @Size(min = 8, max = 128, message = "La nueva contraseña debe tener entre 8 y 128 caracteres.")
+        String newPassword
 ) { }
