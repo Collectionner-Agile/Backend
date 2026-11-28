@@ -23,6 +23,11 @@ spring:
     enabled: true
     baseline-on-migrate: true
     locations: classpath:db/migration
+    postgresql:
+      # V5 alters every public table, Flyway's history table included. With Flyway's default
+      # transactional lock, a second Flyway connection holds that table open, and on an empty
+      # database V5 waits for it for ever. A session-level advisory lock does not.
+      transactional-lock: false
   servlet:
     multipart:
       max-file-size: 6MB

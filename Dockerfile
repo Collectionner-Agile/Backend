@@ -11,7 +11,8 @@ WORKDIR /workspace
 # Copy maven wrapper and pom.xml first to take advantage of Docker layer caching
 COPY .mvn/ .mvn/
 COPY mvnw pom.xml ./
-RUN chmod +x ./mvnw
+# The committed mvnw has Windows line endings, which Linux cannot run.
+RUN sed -i 's/\r$//' ./mvnw && chmod +x ./mvnw
 RUN ./mvnw dependency:go-offline -B
 
 # Copy source code and build package
@@ -31,11 +32,13 @@ RUN chown -R collectioneer:collectioneer /app
 USER collectioneer
 
 ENV PORT=8080
-ENV SPRING_PROFILES_ACTIVE=production
+# The profile for a hosted PostgreSQL (see docs/deployment); docker-compose overrides it.
+ENV SPRING_PROFILES_ACTIVE=supabase
 
 EXPOSE 8080
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
   CMD curl -f http://localhost:8080/actuator/health || exit 1
 
-ENTRYPOINT ["java", "-jar", "app.jar"]
+# Leave room beside the heap in the container's memory, and restart rather than limp on without it.
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=70", "-XX:+ExitOnOutOfMemoryError", "-jar", "app.jar"]

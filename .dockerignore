@@ -1,0 +1,7 @@
+# Everything in the build context is sent to the builder, which may be a remote one. Send only
+# what the Dockerfiles copy, so that .env files and other local files never leave this machine.
+*
+!.mvn/
+!mvnw
+!pom.xml
+!src/

@@ -45,6 +45,15 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  image:
+    name: Docker image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The image that is deployed. The other jobs do not use the Dockerfile.
+      - run: docker build -f Dockerfile .
+
   python:
     name: Python tests (ml)
     runs-on: ubuntu-24.04

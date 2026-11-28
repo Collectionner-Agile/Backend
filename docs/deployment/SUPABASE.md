@@ -30,7 +30,11 @@ PORT=8080
 
 Use the Supabase **Session pooler** connection shown in Project → Connect when the application host is IPv4-only. Direct database connections require IPv6 unless the project has IPv4 connectivity enabled. The Session pooler is compatible with this long-running Spring/HikariCP service and Flyway; do not use transaction mode for this app.
 
-The `supabase` Spring profile requires database and JWT secrets. It uses a five-connection Hikari pool and Flyway baseline version 6 because schema versions `V1`–`V6` were provisioned in Supabase before the API service starts. Empty databases still run the full Flyway migration chain.
+The `supabase` Spring profile requires database and JWT secrets. It uses a five-connection Hikari pool and Flyway baseline version 6 because schema versions `V1`–`V6` were provisioned in Supabase before the API service starts. Empty databases still run the full Flyway migration chain. That needs
+`spring.flyway.postgresql.transactional-lock=false` (set in `application.yml`): without it, V5 waits
+for ever on an empty database.
+
+To deploy on Fly.io, see [FLY.md](FLY.md).
 
 ## Recognition training photos (Storage)
 
