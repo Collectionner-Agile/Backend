@@ -37,8 +37,12 @@ import java.util.concurrent.TimeUnit;
  *
  * <p>LISTEN needs a session that stays open: on Supabase point {@code REALTIME_DATABASE_URL} at the
  * direct connection or the pooler in <em>session</em> mode (port 5432), not transaction mode
- * (6543). The listener reconnects with backoff; events sent while it is reconnecting are lost
- * (clients still see them on their next refresh).
+ * (6543).
+ *
+ * <p>A connection can die without any error (a NAT or pooler forgets it), so it is checked
+ * regularly, and the listener reconnects with backoff. Events sent in the meantime are not heard:
+ * once it is listening again, this instance ends its streams, and their clients reconnect and
+ * reload. A notification that fails is tried again a few times and then dropped.
  */
 @Component
 @ConditionalOnProperty(name = "realtime.broker", havingValue = "postgres")
@@ -50,6 +54,11 @@ public class PostgresAuctionEventBus implements AuctionEventBusPort, SmartLifecy
     private static final int MAX_PAYLOAD = 7900;
     /** Events waiting to be notified; beyond this they are dropped (publishing is best effort). */
     private static final int MAX_QUEUED = 1000;
+    private static final int NOTIFY_ATTEMPTS = 3;
+    private static final long NOTIFY_RETRY_MS = 200;
+    /** How often the listening connection must prove it is alive, and how long it has to answer. */
+    private static final long CHECK_EVERY_NANOS = TimeUnit.SECONDS.toNanos(15);
+    private static final int CHECK_TIMEOUT_SECONDS = 5;
 
     private final JdbcTemplate jdbc;
     private final TransactionTemplate ownTransaction;
@@ -101,12 +110,25 @@ public class PostgresAuctionEventBus implements AuctionEventBusPort, SmartLifecy
         }
     }
 
+    /** Retries on this same thread, so later events cannot overtake the one that failed. */
     private void send(Long auctionId, String payload) {
-        try {
-            ownTransaction.executeWithoutResult(status ->
-                    jdbc.query("SELECT pg_notify(?, ?)", rs -> { }, CHANNEL, payload));
-        } catch (RuntimeException ex) {
-            log.warn("Live event for auction {} not notified: {}", auctionId, ex.getClass().getSimpleName());
+        for (int attempt = 1; ; attempt++) {
+            try {
+                ownTransaction.executeWithoutResult(status ->
+                        jdbc.query("SELECT pg_notify(?, ?)", rs -> { }, CHANNEL, payload));
+                return;
+            } catch (RuntimeException ex) {
+                if (attempt == NOTIFY_ATTEMPTS) {
+                    log.warn("Live event for auction {} not notified: {}", auctionId, ex.getClass().getSimpleName());
+                    return;
+                }
+                try {
+                    Thread.sleep(NOTIFY_RETRY_MS * attempt);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    return;
+                }
+            }
         }
     }
 
@@ -150,6 +172,7 @@ public class PostgresAuctionEventBus implements AuctionEventBusPort, SmartLifecy
 
     private void listen() {
         long backoff = 1000;
+        boolean missedEvents = false;
         while (running) {
             try (Connection connection = DriverManager.getConnection(url, username, password)) {
                 connection.setAutoCommit(true);
@@ -160,13 +183,26 @@ public class PostgresAuctionEventBus implements AuctionEventBusPort, SmartLifecy
                 listening = true;
                 backoff = 1000;
                 log.info("Listening for live auction events");
+                if (missedEvents) {
+                    // Only now that new events are heard: clients that come back miss nothing.
+                    missedEvents = false;
+                    hub.disconnectAll();
+                }
+                long checked = System.nanoTime();
                 while (running) {
-                    PGNotification[] notifications = pg.getNotifications(5000);
-                    if (notifications == null) continue;
-                    for (PGNotification notification : notifications) deliver(notification.getParameter());
+                    deliverAll(pg.getNotifications(5000));
+                    if (System.nanoTime() - checked < CHECK_EVERY_NANOS) continue;
+                    // Waiting for notifications succeeds on a dead connection too: ask it something.
+                    if (!connection.isValid(CHECK_TIMEOUT_SECONDS)) {
+                        throw new SQLException("listening connection stopped answering", "08006");
+                    }
+                    // Those that arrived with the answer are already waiting; take them without blocking.
+                    deliverAll(pg.getNotifications());
+                    checked = System.nanoTime();
                 }
             } catch (SQLException ex) {
                 listening = false;
+                missedEvents = true;
                 if (!running) break;
                 log.warn("Live auction listener disconnected ({}); retrying in {} ms", ex.getSQLState(), backoff);
                 try {
@@ -179,6 +215,11 @@ public class PostgresAuctionEventBus implements AuctionEventBusPort, SmartLifecy
             }
         }
         listening = false;
+    }
+
+    private void deliverAll(PGNotification[] notifications) {
+        if (notifications == null) return;
+        for (PGNotification notification : notifications) deliver(notification.getParameter());
     }
 
     private void deliver(String payload) {

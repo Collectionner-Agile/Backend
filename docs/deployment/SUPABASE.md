@@ -110,6 +110,10 @@ Mobile carriers put many users behind one address, so watch for 429s in producti
 
 A client that falls 64 events behind is disconnected; it reconnects and reloads the auction.
 
+With `postgres`, the listening connection is checked every 15 s. If it is lost, the instance ends
+its streams once it is listening again, so clients reconnect and reload. When the application
+stops, it ends its streams first, so they do not delay the shutdown.
+
 Behind a proxy, do not buffer or compress `text/event-stream` (the response sends
 `X-Accel-Buffering: no` for nginx) and keep idle timeouts above 30 s.
 

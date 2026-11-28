@@ -6,8 +6,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.context.event.ContextClosedEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import pe.collectioneer.auction.domain.model.AuctionLiveEvent;
@@ -29,6 +31,8 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 
 /**
  * The open Server-Sent Events connections of this instance and the auctions each one follows.
@@ -58,6 +62,14 @@ public class AuctionStreamHub {
     private final Map<Long, Set<Subscriber>> byAuction = new ConcurrentHashMap<>();
     private final Set<Subscriber> subscribers = ConcurrentHashMap.newKeySet();
     private final ExecutorService sender = Executors.newVirtualThreadPerTaskExecutor();
+    /**
+     * The hub's own timer: the application's scheduled jobs share one thread, and a long one would
+     * hold the heartbeats back until clients and proxies gave the streams up.
+     */
+    private final ScheduledExecutorService heartbeats = Executors.newSingleThreadScheduledExecutor(
+            Thread.ofPlatform().name("auction-stream-heartbeat").daemon().factory());
+    /** Guarded by "this": once the application is stopping, no new stream is admitted. */
+    private boolean stopping;
 
     public AuctionStreamHub(
             ObjectMapper objectMapper,
@@ -168,7 +180,14 @@ public class AuctionStreamHub {
         // emitter buffers it until the response starts.
         subscriber.offer(SseEmitter.event().name("ready").reconnectTime(3000)
                 .data(toJson(Map.of("auctionIds", List.copyOf(ids)))));
-        for (Long id : ids) byAuction.computeIfAbsent(id, key -> ConcurrentHashMap.newKeySet()).add(subscriber);
+        for (Long id : ids) {
+            // Added inside compute: a leaving stream must not drop the set between lookup and add.
+            byAuction.compute(id, (key, set) -> {
+                Set<Subscriber> followers = set != null ? set : ConcurrentHashMap.newKeySet();
+                followers.add(subscriber);
+                return followers;
+            });
+        }
         emitter.onCompletion(() -> remove(subscriber));
         emitter.onTimeout(subscriber::close);
         emitter.onError(error -> remove(subscriber));
@@ -182,6 +201,9 @@ public class AuctionStreamHub {
 
     /** Counts the stream against both limits, atomically. */
     private synchronized void admit(Subscriber subscriber) {
+        if (stopping) {
+            throw new ServiceUnavailableException("El servidor se está reiniciando. Inténtalo en un momento.", "REALTIME_BUSY");
+        }
         if (maxConnectionsPerClient > 0 && byClient.getOrDefault(subscriber.client, 0) >= maxConnectionsPerClient) {
             throw new RateLimitExceededException(
                     "Tienes demasiadas conexiones en vivo abiertas. Cierra alguna e inténtalo de nuevo.",
@@ -225,7 +247,18 @@ public class AuctionStreamHub {
         return snapshot.size();
     }
 
-    @Scheduled(initialDelayString = "${realtime.heartbeat-ms:25000}", fixedRateString = "${realtime.heartbeat-ms:25000}")
+    @Autowired
+    void startHeartbeat(@Value("${realtime.heartbeat-ms:25000}") long intervalMs) {
+        heartbeats.scheduleAtFixedRate(() -> {
+            try {
+                heartbeat();
+            } catch (RuntimeException ex) {
+                // An exception would cancel every later heartbeat.
+                log.warn("Live stream heartbeat failed: {}", ex.getClass().getSimpleName());
+            }
+        }, intervalMs, intervalMs, TimeUnit.MILLISECONDS);
+    }
+
     public void heartbeat() {
         subscribers.forEach(subscriber -> subscriber.offer(SseEmitter.event().comment("ping")));
     }
@@ -255,9 +288,27 @@ public class AuctionStreamHub {
         }
     }
 
+    /** Ends this instance's streams; their clients reconnect and reload what they may have missed. */
+    void disconnectAll() {
+        List.copyOf(subscribers).forEach(Subscriber::close);
+    }
+
+    /**
+     * Runs when the application starts to stop, before the web server waits for open requests to
+     * finish: a stream never finishes by itself, so closing it any later would stall the shutdown.
+     */
+    @EventListener(ContextClosedEvent.class)
+    void stopStreams() {
+        synchronized (this) {
+            stopping = true;
+        }
+        disconnectAll();
+    }
+
     @PreDestroy
     void shutdown() {
-        List.copyOf(subscribers).forEach(Subscriber::close);
+        heartbeats.shutdownNow();
+        stopStreams();
         sender.shutdown();
         log.debug("Live auction streams closed");
     }
