@@ -60,7 +60,7 @@ public class UserRepositoryAdapter implements UserRepositoryPort {
     }
 
     private UserJpaEntity toEntity(UserAccount domain) {
-        return new UserJpaEntity(
+        UserJpaEntity entity = new UserJpaEntity(
                 domain.getId(),
                 domain.getUsername(),
                 domain.getEmail(),
@@ -74,6 +74,8 @@ public class UserRepositoryAdapter implements UserRepositoryPort {
                 domain.getCreatedAt(),
                 domain.getUpdatedAt()
         );
+        entity.setSessionVersion(domain.getSessionVersion());
+        return entity;
     }
 
     private UserAccount toDomain(UserJpaEntity entity) {
@@ -89,7 +91,8 @@ public class UserRepositoryAdapter implements UserRepositoryPort {
                 UserRole.fromString(entity.getRole()),
                 entity.getMemberSince(),
                 entity.getCreatedAt(),
-                entity.getUpdatedAt()
+                entity.getUpdatedAt(),
+                entity.getSessionVersion()
         );
     }
 }

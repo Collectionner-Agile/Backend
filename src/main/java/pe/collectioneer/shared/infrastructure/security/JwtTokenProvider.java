@@ -21,6 +21,8 @@ public class JwtTokenProvider {
 
     private static final Logger log = LoggerFactory.getLogger(JwtTokenProvider.class);
 
+    private static final String SESSION_VERSION = "sv";
+
     private final SecretKey key;
     private final long expirationMs;
 
@@ -36,7 +38,7 @@ public class JwtTokenProvider {
         this.expirationMs = expirationMs;
     }
 
-    public String generateToken(Long userId, String username, String role) {
+    public String generateToken(Long userId, String username, String role, int sessionVersion) {
         Date now = new Date();
         Date expiryDate = new Date(now.getTime() + expirationMs);
 
@@ -44,6 +46,7 @@ public class JwtTokenProvider {
                 .subject(username)
                 .claim("userId", userId)
                 .claim("role", role)
+                .claim(SESSION_VERSION, sessionVersion)
                 .issuedAt(now)
                 .expiration(expiryDate)
                 .signWith(key)
@@ -79,6 +82,11 @@ public class JwtTokenProvider {
             return number.longValue();
         }
         return Long.parseLong(userIdClaim.toString());
+    }
+
+    /** Null for a token without the claim, which no account matches. */
+    public Integer getSessionVersionFromToken(String token) {
+        return getClaims(token).get(SESSION_VERSION, Integer.class);
     }
 
     public String getRoleFromToken(String token) {

@@ -22,6 +22,7 @@ public class UserAccount {
     private Instant memberSince;
     private Instant createdAt;
     private Instant updatedAt;
+    private int sessionVersion;
 
     public UserAccount(
             Long id,
@@ -35,7 +36,8 @@ public class UserAccount {
             UserRole role,
             Instant memberSince,
             Instant createdAt,
-            Instant updatedAt) {
+            Instant updatedAt,
+            int sessionVersion) {
 
         validateUsername(username);
         validateEmail(email);
@@ -53,6 +55,7 @@ public class UserAccount {
         this.memberSince = memberSince != null ? memberSince : Instant.now();
         this.createdAt = createdAt != null ? createdAt : Instant.now();
         this.updatedAt = updatedAt != null ? updatedAt : Instant.now();
+        this.sessionVersion = sessionVersion;
     }
 
     public static UserAccount createNew(String username, String email, String passwordHash, String name) {
@@ -69,21 +72,24 @@ public class UserAccount {
                 UserRole.ROLE_USER,
                 now,
                 now,
-                now
+                now,
+                0
         );
     }
 
     public static UserAccount createOAuth(String username, String email, String name, String avatarUrl) {
         Instant now = Instant.now();
         return new UserAccount(null, username, email, null, name, avatarUrl,
-                null, null, UserRole.ROLE_USER, now, now, now);
+                null, null, UserRole.ROLE_USER, now, now, now, 0);
     }
 
+    /** Also ends every session opened before it: see {@link #getSessionVersion()}. */
     public void updatePassword(String newPasswordHash) {
         if (newPasswordHash == null || newPasswordHash.isBlank()) {
             throw new BusinessRuleValidationException("El hash de contraseña no puede estar vacío");
         }
         this.passwordHash = newPasswordHash;
+        this.sessionVersion++;
         this.updatedAt = Instant.now();
     }
 
@@ -145,4 +151,6 @@ public class UserAccount {
     public Instant getMemberSince() { return memberSince; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
+    /** A session token is valid only while it carries the account's current value. */
+    public int getSessionVersion() { return sessionVersion; }
 }

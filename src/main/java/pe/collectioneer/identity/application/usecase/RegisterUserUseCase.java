@@ -48,7 +48,8 @@ public class RegisterUserUseCase {
         String token = tokenProvider.generateToken(
                 savedAccount.getId(),
                 savedAccount.getUsername(),
-                savedAccount.getRole().name()
+                savedAccount.getRole().name(),
+                savedAccount.getSessionVersion()
         );
 
         return new RegisterUserResponse(
