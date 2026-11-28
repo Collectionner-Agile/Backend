@@ -68,6 +68,21 @@ management:
 auth:
   password-reset:
     expose-token-in-local: false
+  # Tries allowed on the public account routes; 0 switches a limit off. Counted in memory, so per
+  # instance. "client" is the caller's address: the proxy in front must pass it on.
+  rate-limit:
+    login:
+      # Failed sign-ins only, per 15 minutes.
+      per-client: ${AUTH_LIMIT_LOGIN_PER_CLIENT:30}
+      per-client-account: ${AUTH_LIMIT_LOGIN_PER_CLIENT_ACCOUNT:10}
+      per-account: ${AUTH_LIMIT_LOGIN_PER_ACCOUNT:50}
+    register:
+      per-client: ${AUTH_LIMIT_REGISTER_PER_CLIENT:20} # per hour
+    forgot-password:
+      per-client: ${AUTH_LIMIT_FORGOT_PER_CLIENT:10} # per hour
+      per-email: ${AUTH_LIMIT_FORGOT_PER_EMAIL:3} # per hour
+    reset-password:
+      per-client: ${AUTH_LIMIT_RESET_PER_CLIENT:10} # per 15 minutes
 
 # Outgoing e-mail. "none" (default) sends nothing; "log" prints messages to the log and is
 # refused outside the local/dev/test profiles (they contain reset codes); "smtp" uses spring.mail.
