@@ -5,6 +5,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.autoconfigure.web.servlet.MockMvcPrint;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
@@ -25,7 +26,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * hold it for a long time; the streams' keep-alive must not wait for them.
  */
 @SpringBootTest(properties = {"auctions.settlement.enabled=false", "realtime.heartbeat-ms=200"})
-@AutoConfigureMockMvc
+// No printing of each request: it walks the headers while a heartbeat may be being written.
+@AutoConfigureMockMvc(print = MockMvcPrint.NONE)
 @DirtiesContext
 class AuctionLiveHeartbeatTest {
 

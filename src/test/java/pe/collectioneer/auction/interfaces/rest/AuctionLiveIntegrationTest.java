@@ -6,6 +6,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.autoconfigure.web.servlet.MockMvcPrint;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -36,7 +37,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /** Live auction updates over Server-Sent Events, from the bid request to the watching client. */
 @SpringBootTest(properties = {"auctions.settlement.enabled=false", "realtime.max-connections=3",
         "realtime.max-connections-per-client=2"})
-@AutoConfigureMockMvc
+// No printing of each request: it walks the response's headers while the stream's writer may use them.
+@AutoConfigureMockMvc(print = MockMvcPrint.NONE)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_EACH_TEST_METHOD)
 class AuctionLiveIntegrationTest {
 
@@ -76,11 +78,15 @@ class AuctionLiveIntegrationTest {
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("id").asLong();
     }
 
-    /** Waits (events are written on a background thread) until the stream contains {@code text}. */
+    /**
+     * Waits (events are written on a background thread, piece by piece) until the stream has the
+     * whole event containing {@code text}: events end with a blank line.
+     */
     private static String awaitStream(MockHttpServletResponse response, String text) throws Exception {
         for (int i = 0; i < 100; i++) {
             String body = response.getContentAsString();
-            if (body.contains(text)) return body;
+            int at = body.indexOf(text);
+            if (at >= 0 && body.indexOf("\n\n", at) >= 0) return body;
             Thread.sleep(30);
         }
         return response.getContentAsString();

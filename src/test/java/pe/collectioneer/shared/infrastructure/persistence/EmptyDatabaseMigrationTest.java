@@ -43,12 +43,26 @@ class EmptyDatabaseMigrationTest {
     static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>(
             DockerImageName.parse("pgvector/pgvector:pg16").asCompatibleSubstituteFor("postgres"));
 
+    /** Roles belong to the whole server, so a database without Supabase's needs a server of its own. */
+    @Container
+    static final PostgreSQLContainer<?> PLAIN = new PostgreSQLContainer<>(
+            DockerImageName.parse("pgvector/pgvector:pg18").asCompatibleSubstituteFor("postgres"))
+            // As on Railway, the application connects as the superuser "postgres".
+            .withUsername("postgres");
+
+    @Test
+    @DisplayName("A plain PostgreSQL 18, without any of Supabase's roles, is migrated with no manual step")
+    void migratesAPlainPostgres() {
+        assertMigrates(PLAIN, PLAIN.getJdbcUrl() + "&socketTimeout=30", "railway");
+    }
+
     /** The Flyway settings of the files that ship (src/test/resources replaces application.yml). */
     private static Map<String, String> shippedFlywaySettings(String profile) {
         Map<String, String> settings = new LinkedHashMap<>();
         List<String> files = new ArrayList<>(List.of("application.yml"));
         if (!profile.isEmpty()) files.add("application-" + profile + ".yml");
         for (String file : files) {
+            if (!Files.exists(Path.of("src/main/resources/" + file))) continue;
             YamlPropertiesFactoryBean yaml = new YamlPropertiesFactoryBean();
             yaml.setResources(new FileSystemResource("src/main/resources/" + file));
             yaml.getObject().forEach((key, value) -> {
@@ -75,7 +89,7 @@ class EmptyDatabaseMigrationTest {
     @ParameterizedTest(name = "profile \"{0}\"")
     @ValueSource(strings = {"", "supabase"})
     void migratesAnEmptyDatabase(String profile) throws SQLException {
-        assertMigrates(newDatabase("empty_" + (profile.isEmpty() ? "default" : profile)), profile);
+        assertMigrates(POSTGRES, newDatabase("empty_" + (profile.isEmpty() ? "default" : profile)), profile);
     }
 
     @Test
@@ -92,13 +106,13 @@ class EmptyDatabaseMigrationTest {
                 }
             }
         }
-        assertMigrates(url, "supabase");
+        assertMigrates(POSTGRES, url, "supabase");
     }
 
-    private static void assertMigrates(String url, String profile) {
+    private static void assertMigrates(PostgreSQLContainer<?> server, String url, String profile) {
         List<String> properties = new ArrayList<>(List.of("spring.datasource.url=" + url,
-                "spring.datasource.username=" + POSTGRES.getUsername(),
-                "spring.datasource.password=" + POSTGRES.getPassword()));
+                "spring.datasource.username=" + server.getUsername(),
+                "spring.datasource.password=" + server.getPassword()));
         shippedFlywaySettings(profile).forEach((key, value) -> properties.add(key + "=" + value));
 
         new ApplicationContextRunner()

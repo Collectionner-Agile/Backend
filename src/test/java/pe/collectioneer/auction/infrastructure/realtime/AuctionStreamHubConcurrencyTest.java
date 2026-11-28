@@ -6,7 +6,9 @@ import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import pe.collectioneer.auction.domain.model.AuctionLiveEvent;
 
+import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -27,6 +29,39 @@ class AuctionStreamHubConcurrencyTest {
         @Override
         public synchronized void onCompletion(Runnable callback) {
             ended = callback;
+        }
+    }
+
+    /**
+     * Tomcat's response headers are not safe for two threads. Until the request's own thread has
+     * started the response, a write from another thread races it (and the security filters) over
+     * them: the stream dies as it opens, or the request hangs. An event handed to the emitter
+     * before subscribe returns is written out by the request thread when it starts the response.
+     */
+    @Test
+    @DisplayName("The first event is given to the emitter by the request's own thread, before subscribe returns")
+    void readyIsHandedOverByTheRequestThread() {
+        List<Thread> firstSenders = new CopyOnWriteArrayList<>();
+        AuctionStreamHub hub = new AuctionStreamHub(Jackson2ObjectMapperBuilder.json().build(), 1000, 0, 60_000) {
+            @Override
+            protected SseEmitter newEmitter(long timeout) {
+                return new SseEmitter(timeout) {
+                    @Override
+                    public void send(SseEventBuilder builder) {
+                        firstSenders.add(Thread.currentThread());
+                    }
+                };
+            }
+        };
+        try {
+            for (int i = 0; i < 200; i++) {
+                firstSenders.clear();
+                hub.subscribe(Set.of(1L), "client-" + i);
+                assertThat(firstSenders).as("stream %d, as subscribe returns", i)
+                        .containsExactly(Thread.currentThread());
+            }
+        } finally {
+            hub.shutdown();
         }
     }
 

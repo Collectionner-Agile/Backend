@@ -34,7 +34,8 @@ The `supabase` Spring profile requires database and JWT secrets. It uses a five-
 `spring.flyway.postgresql.transactional-lock=false` (set in `application.yml`): without it, V5 waits
 for ever on an empty database.
 
-To deploy on Fly.io, see [FLY.md](FLY.md).
+To deploy on Railway, with its own PostgreSQL, see [RAILWAY.md](RAILWAY.md); Fly.io, with this
+database, is described in [FLY.md](FLY.md).
 
 ## Recognition training photos (Storage)
 

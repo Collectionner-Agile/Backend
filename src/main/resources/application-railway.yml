@@ -1,0 +1,32 @@
+# Railway: the application and its PostgreSQL in one project (docs/deployment/RAILWAY.md).
+spring:
+  datasource:
+    # JDBC form, without user or password: jdbc:postgresql://<host>:<port>/<database>
+    url: ${DATABASE_URL}
+    username: ${DATABASE_USERNAME}
+    password: ${DATABASE_PASSWORD}
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:10}
+      minimum-idle: 2
+  jpa:
+    # Flyway owns the schema.
+    hibernate:
+      ddl-auto: none
+
+security:
+  jwt:
+    secret: ${JWT_SECRET}
+
+server:
+  # Railway's proxy puts the client's address here.
+  tomcat:
+    remoteip:
+      remote-ip-header: X-Real-IP
+  servlet:
+    session:
+      cookie:
+        secure: true
+
+realtime:
+  # Railway ends any request after 15 minutes: streams end cleanly before, and clients reconnect.
+  timeout-ms: ${REALTIME_TIMEOUT_MS:840000}
