@@ -1,9 +1,15 @@
 package pe.collectioneer.identity.infrastructure.persistence;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.DynamicUpdate;
 import java.time.Instant;
 
+/**
+ * Updates write only the columns that changed. A save that rewrote the whole row, such as a profile
+ * edit that loaded the account earlier, would put back the previous password and its sessions.
+ */
 @Entity
+@DynamicUpdate
 @Table(name = "users")
 public class UserJpaEntity {
 
@@ -43,6 +49,9 @@ public class UserJpaEntity {
 
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
+
+    @Column(name = "session_version", nullable = false)
+    private int sessionVersion;
 
     public UserJpaEntity() {
     }
@@ -99,4 +108,6 @@ public class UserJpaEntity {
     public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
     public void setUpdatedAt(Instant updatedAt) { this.updatedAt = updatedAt; }
+    public int getSessionVersion() { return sessionVersion; }
+    public void setSessionVersion(int sessionVersion) { this.sessionVersion = sessionVersion; }
 }

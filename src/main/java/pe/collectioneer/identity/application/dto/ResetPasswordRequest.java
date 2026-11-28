@@ -8,7 +8,7 @@ public record ResetPasswordRequest(
         String username,
 
         @NotBlank(message = "La nueva contraseña es obligatoria.")
-        @Size(min = 6, message = "La nueva contraseña debe tener al menos 6 caracteres.")
+        @Size(min = 8, message = "La nueva contraseña debe tener al menos 8 caracteres.")
         String newPassword,
 
         @NotBlank(message = "El token de recuperación es obligatorio.")

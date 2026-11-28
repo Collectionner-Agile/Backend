@@ -42,21 +42,23 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             String jwt = extractJwtFromRequest(request);
 
             if (StringUtils.hasText(jwt) && tokenProvider.validateToken(jwt) && !revocationService.isRevoked(jwt)) {
-                String username = tokenProvider.getUsernameFromToken(jwt);
-                UserDetails userDetails = userDetailsService.loadUserByUsername(username);
-
-                UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
-                        userDetails, null, userDetails.getAuthorities()
-                );
-                authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-
-                SecurityContextHolder.getContext().setAuthentication(authentication);
+                userDetailsService.findForSession(
+                                tokenProvider.getUserIdFromToken(jwt), tokenProvider.getSessionVersionFromToken(jwt))
+                        .ifPresent(userDetails -> authenticate(userDetails, request));
             }
         } catch (Exception ex) {
             log.error("No se pudo establecer la autenticación del usuario en el contexto de seguridad", ex);
         }
 
         filterChain.doFilter(request, response);
+    }
+
+    private void authenticate(UserDetails userDetails, HttpServletRequest request) {
+        UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
+                userDetails, null, userDetails.getAuthorities()
+        );
+        authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+        SecurityContextHolder.getContext().setAuthentication(authentication);
     }
 
     private String extractJwtFromRequest(HttpServletRequest request) {

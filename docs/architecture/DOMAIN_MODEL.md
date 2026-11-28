@@ -133,7 +133,7 @@
 | Agregado | Invariante | Consecuencia en Violación |
 |---|---|---|
 | `UserAccount` | Email único y formato válido | `DuplicateEmailException` / `InvalidEmailException` |
-| `UserAccount` | Contraseña mínima de 6 caracteres | `WeakPasswordException` |
+| `UserAccount` | Contraseña mínima de 8 caracteres | `WeakPasswordException` |
 | `UserAccount` | Token de recuperación expirable de 1 solo uso | `InvalidTokenException` / `ExpiredTokenException` |
 | `CollectibleItem` | No se puede iniciar subasta si `isLinkedToProcess == true` | `CollectibleAlreadyInProcessException` |
 | `CollectibleItem` | Precio / Valor >= 0.0 | `NegativePriceException` |

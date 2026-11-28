@@ -16,13 +16,11 @@ import pe.collectioneer.auction.domain.model.AuctionLiveEvent;
 import pe.collectioneer.shared.domain.BusinessRuleValidationException;
 import pe.collectioneer.shared.domain.RateLimitExceededException;
 import pe.collectioneer.shared.domain.ServiceUnavailableException;
+import pe.collectioneer.shared.infrastructure.security.ClientKeys;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.net.InetAddress;
-import java.net.UnknownHostException;
 import java.util.ArrayDeque;
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.Deque;
 import java.util.LinkedHashSet;
@@ -230,18 +228,7 @@ public class AuctionStreamHub {
      * single device or home gets a whole /64, so single addresses would limit nothing).
      */
     public static String clientKey(String remoteAddress) {
-        if (remoteAddress == null) return "unknown";
-        // Only literals with ':' are parsed: those never trigger a DNS lookup.
-        if (remoteAddress.indexOf(':') < 0) return remoteAddress;
-        try {
-            byte[] address = InetAddress.getByName(remoteAddress).getAddress();
-            // IPv4-mapped addresses come back as 4 bytes.
-            if (address.length != 16) return InetAddress.getByAddress(address).getHostAddress();
-            Arrays.fill(address, 8, 16, (byte) 0);
-            return InetAddress.getByAddress(address).getHostAddress() + "/64";
-        } catch (UnknownHostException ex) {
-            return remoteAddress;
-        }
+        return ClientKeys.of(remoteAddress);
     }
 
     /** Pushes the event to this instance's clients following its auction; returns how many. */

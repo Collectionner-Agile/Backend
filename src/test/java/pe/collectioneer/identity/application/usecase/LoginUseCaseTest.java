@@ -18,6 +18,7 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
@@ -49,7 +50,7 @@ class LoginUseCaseTest {
 
         when(userRepository.findByUsernameOrEmail("johndoe")).thenReturn(Optional.of(user));
         when(passwordEncoder.matches("secret123", "$2a$12$hashedPassword")).thenReturn(true);
-        when(tokenProvider.generateToken(anyLong(), anyString(), anyString())).thenReturn("mocked.jwt.token");
+        when(tokenProvider.generateToken(anyLong(), anyString(), anyString(), anyInt())).thenReturn("mocked.jwt.token");
 
         LoginResponse response = loginUseCase.execute(new LoginRequest("johndoe", "secret123"));
 

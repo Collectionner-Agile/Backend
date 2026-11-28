@@ -17,6 +17,7 @@ import pe.collectioneer.shared.infrastructure.security.JwtTokenProvider;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
@@ -53,7 +54,7 @@ class RegisterUserUseCaseTest {
             account.setId(42L);
             return account;
         });
-        when(tokenProvider.generateToken(anyLong(), anyString(), anyString())).thenReturn("mocked.jwt.token");
+        when(tokenProvider.generateToken(anyLong(), anyString(), anyString(), anyInt())).thenReturn("mocked.jwt.token");
 
         RegisterUserResponse response = registerUserUseCase.execute(request);
 

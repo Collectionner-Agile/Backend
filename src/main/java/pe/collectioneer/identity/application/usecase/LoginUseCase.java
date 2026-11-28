@@ -36,7 +36,8 @@ public class LoginUseCase {
             throw new AuthenticationFailedException();
         }
 
-        String token = tokenProvider.generateToken(account.getId(), account.getUsername(), account.getRole().name());
+        String token = tokenProvider.generateToken(
+                account.getId(), account.getUsername(), account.getRole().name(), account.getSessionVersion());
 
         return new LoginResponse(
                 token,

@@ -55,7 +55,8 @@ public class OAuthTicketService {
         tickets.saveAndFlush(ticket);
         var user = users.findById(ticket.getUserId())
                 .orElseThrow(() -> new BadCredentialsException("Cuenta OAuth inválida"));
-        return new LoginResponse(jwt.generateToken(user.getId(), user.getUsername(), user.getRole().name()),
+        return new LoginResponse(jwt.generateToken(
+                        user.getId(), user.getUsername(), user.getRole().name(), user.getSessionVersion()),
                 user.getId(), user.getUsername(), user.getEmail(), user.getName());
     }
 
