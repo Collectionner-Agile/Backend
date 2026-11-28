@@ -18,6 +18,7 @@ import pe.collectioneer.shared.domain.RateLimitExceededException;
 import pe.collectioneer.shared.domain.ServiceUnavailableException;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
 import java.util.ArrayDeque;
@@ -134,6 +135,7 @@ public class AuctionStreamHub {
                     emitter.send(next);
                 } catch (IOException | IllegalStateException ex) {
                     // The client went away (or the response is already finished): forget it.
+                    log.debug("Live stream dropped after a failed write: {}", ex.getClass().getSimpleName());
                     close();
                 }
             }
@@ -174,12 +176,19 @@ public class AuctionStreamHub {
                     "Sigue entre 1 y " + MAX_AUCTIONS_PER_STREAM + " subastas por conexión.", "INVALID_AUCTION_IDS");
         }
         SseEmitter emitter = newEmitter(timeoutMs);
+        // Given to the emitter here, on the request's own thread, before anyone else can reach the
+        // stream: it is the first event, and the emitter holds it until this thread starts the
+        // response with it. Tomcat's response headers are not safe for two threads, so a write from
+        // another one before that would race this thread (and the security filters) over them, and
+        // the stream would die as it opened. Later writes find the response already started.
+        try {
+            emitter.send(SseEmitter.event().name("ready").reconnectTime(3000)
+                    .data(toJson(Map.of("auctionIds", List.copyOf(ids)))));
+        } catch (IOException ex) {
+            throw new UncheckedIOException(ex);
+        }
         Subscriber subscriber = new Subscriber(emitter, Set.copyOf(ids), client);
         admit(subscriber);
-        // Queued before the stream can receive anything, so it is always the first event. The
-        // emitter buffers it until the response starts.
-        subscriber.offer(SseEmitter.event().name("ready").reconnectTime(3000)
-                .data(toJson(Map.of("auctionIds", List.copyOf(ids)))));
         for (Long id : ids) {
             // Added inside compute: a leaving stream must not drop the set between lookup and add.
             byAuction.compute(id, (key, set) -> {
