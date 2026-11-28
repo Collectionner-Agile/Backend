@@ -6,8 +6,9 @@ import java.time.Instant;
  * Something that happened to the user, shown in the app's notification list.
  *
  * @param type       OUTBID, NEW_BID, WATCHED_BID, AUCTION_WON, AUCTION_LOST, AUCTION_SOLD,
- *                   AUCTION_UNSOLD or AUCTION_ENDED
- * @param targetType what it opens: "auction" or "collectible" (null: nothing)
+ *                   AUCTION_UNSOLD, AUCTION_ENDED, SALE_PURCHASED, SALE_DELIVERED, SALE_RECEIVED,
+ *                   SALE_COMPLETED or SALE_CANCELLED
+ * @param targetType what it opens: "auction", "collectible" or "sale" (null: nothing)
  */
 public record Notification(
         Long id,

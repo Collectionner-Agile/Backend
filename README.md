@@ -13,6 +13,7 @@ Backend profesional de grado empresarial para la plataforma de coleccionismo y s
   - Rutas RESTful canónicas bajo `/api/v1/*` documentadas en OpenAPI / Swagger UI.
   - Endpoints de compatibilidad directa legacy (`/login`, `/register-user`, `/collectibles`, `/auctions`, `/communities`, `/{id}/feed`, `/new-post`, etc.) para integración transparente y plug-and-play con el frontend Next.js 16 (`Web migracion`).
 - **Concurrencia Optimista (`@Version`)** en el agregador `Auction` para proteger contra colisiones en subastas concurrentes.
+- **Compra y venta a precio fijo (HU05, `/api/v1/sales`, V17)**: el dueño pone la pieza en venta; quien compra la reserva (no la propia ni una ya tomada, `SALE_NOT_AVAILABLE` / `SELF_PURCHASE_FORBIDDEN`); el vendedor confirma la entrega y el comprador la recepción, y con ambas la venta queda `completed` y la pieza pasa al comprador. Se puede anular antes de cualquier confirmación. Sin pasarela de pago: la plataforma registra la operación, no cobra. Notificaciones `SALE_*` a la otra parte.
 - **Persistencia Robusta**: PostgreSQL 16 con migraciones versionadas de Flyway (`V1__initial_schema.sql`, `V2__seed_dev_data.sql`).
 - **Semillero de Datos de Desarrollo (`DevDataSeeder`)**: Datos precargados en perfiles locales/dev (5 usuarios, 4 comunidades, 6 coleccionables, 3 subastas con pujas activas y publicaciones).
 - **Suite de Pruebas Exhaustiva (68 pruebas automáticas)**: Pruebas unitarias de dominio puro, casos de uso Mockito, reglas arquitecturales ArchUnit e integración MockMvc con base de datos H2 en modo PostgreSQL.

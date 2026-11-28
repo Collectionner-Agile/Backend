@@ -14,8 +14,10 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.web.servlet.MockMvc;
 import pe.collectioneer.auction.application.usecase.CloseExpiredAuctionsUseCase;
 import pe.collectioneer.identity.application.dto.RegisterUserRequest;
+import pe.collectioneer.notification.application.usecase.NotificationProducer;
 
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -38,6 +40,12 @@ class UserListsAndNotificationsIntegrationTest {
     @Autowired private ObjectMapper objectMapper;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private CloseExpiredAuctionsUseCase closer;
+    @Autowired private NotificationProducer producer;
+
+    /** Notifications are written in the background, after the request answers. */
+    private void awaitNotifications() throws InterruptedException {
+        assertThat(producer.awaitPending(Duration.ofSeconds(10))).isTrue();
+    }
 
     private String register(String username) throws Exception {
         RegisterUserRequest request = new RegisterUserRequest(username, username + "@collectioneer.pe", "Password123!", username);
@@ -119,6 +127,7 @@ class UserListsAndNotificationsIntegrationTest {
 
         bid(bob, auction, 150);
         bid(carol, auction, 200);
+        awaitNotifications();
         assertThat(types(bob)).containsExactly("OUTBID");
         assertThat(types(seller)).containsExactly("NEW_BID", "NEW_BID");
         assertThat(types(watcher)).containsExactly("WATCHED_BID", "WATCHED_BID");
@@ -126,6 +135,7 @@ class UserListsAndNotificationsIntegrationTest {
 
         jdbc.update("UPDATE auctions SET deadline = ? WHERE id = ?", Timestamp.from(Instant.now().minusSeconds(5)), auction);
         closer.run();
+        awaitNotifications();
 
         assertThat(types(carol)).containsExactly("AUCTION_WON");
         assertThat(types(bob)).containsExactly("AUCTION_LOST", "OUTBID");

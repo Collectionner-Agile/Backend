@@ -78,7 +78,8 @@ public class GetCommunityFeedUseCase {
             String username = userNames.computeIfAbsent(c.getOwnerId(), id ->
                     userRepository.findById(id).map(u -> u.getUsername()).orElse("collector_" + id));
 
-            String itemType = c.isLinkedToProcess() ? "auction" : "collectible";
+            String itemType = c.getActiveSaleId() != null ? "sale"
+                    : c.isLinkedToProcess() ? "auction" : "collectible";
 
             items.add(new FeedItemResponse(
                     c.getId(),

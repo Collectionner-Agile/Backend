@@ -51,6 +51,10 @@ public class CollectibleJpaEntity {
     @Column(name = "active_auction_id")
     private Long activeAuctionId;
 
+    // V17: the open fixed-price sale of this piece, if any.
+    @Column(name = "active_sale_id")
+    private Long activeSaleId;
+
     @Column(name = "rating", nullable = false, precision = 3, scale = 2)
     private BigDecimal rating;
 
@@ -144,6 +148,8 @@ public class CollectibleJpaEntity {
     public void setLinkedToProcess(boolean linkedToProcess) { isLinkedToProcess = linkedToProcess; }
     public Long getActiveAuctionId() { return activeAuctionId; }
     public void setActiveAuctionId(Long activeAuctionId) { this.activeAuctionId = activeAuctionId; }
+    public Long getActiveSaleId() { return activeSaleId; }
+    public void setActiveSaleId(Long activeSaleId) { this.activeSaleId = activeSaleId; }
     public BigDecimal getRating() { return rating; }
     public void setRating(BigDecimal rating) { this.rating = rating; }
     public int getReviewCount() { return reviewCount; }
