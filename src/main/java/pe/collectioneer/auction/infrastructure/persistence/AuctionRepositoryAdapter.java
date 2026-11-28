@@ -36,6 +36,11 @@ public class AuctionRepositoryAdapter implements AuctionRepositoryPort {
     }
 
     @Override
+    public boolean exists(Long id) {
+        return auctionRepo.existsById(id);
+    }
+
+    @Override
     public List<Auction> findAll() {
         return auctionRepo.findAll().stream().map(this::toDomain).toList();
     }

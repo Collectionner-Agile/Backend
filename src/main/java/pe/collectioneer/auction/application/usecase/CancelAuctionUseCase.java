@@ -1,11 +1,13 @@
 package pe.collectioneer.auction.application.usecase;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pe.collectioneer.auction.domain.model.Auction;
 import pe.collectioneer.auction.domain.repository.AuctionRepositoryPort;
 import pe.collectioneer.catalog.domain.repository.CollectibleRepositoryPort;
+import pe.collectioneer.shared.domain.AuctionCancelled;
 import pe.collectioneer.shared.domain.BusinessRuleValidationException;
 import pe.collectioneer.shared.domain.EntityNotFoundException;
 import pe.collectioneer.shared.infrastructure.security.SecurityUtils;
@@ -15,12 +17,15 @@ public class CancelAuctionUseCase {
 
     private final AuctionRepositoryPort auctionRepository;
     private final CollectibleRepositoryPort collectibleRepository;
+    private final ApplicationEventPublisher events;
 
     public CancelAuctionUseCase(
             AuctionRepositoryPort auctionRepository,
-            CollectibleRepositoryPort collectibleRepository) {
+            CollectibleRepositoryPort collectibleRepository,
+            ApplicationEventPublisher events) {
         this.auctionRepository = auctionRepository;
         this.collectibleRepository = collectibleRepository;
+        this.events = events;
     }
 
     @Transactional
@@ -48,5 +53,7 @@ public class CancelAuctionUseCase {
         });
 
         auctionRepository.deleteById(auctionId);
+        // Anyone watching it live is told once this commits.
+        events.publishEvent(new AuctionCancelled(auctionId));
     }
 }
