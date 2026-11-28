@@ -1,9 +1,9 @@
 # Deploying on Railway
 
 One Railway project holds two services: this API, built from the `Dockerfile`, and a PostgreSQL
-with `pgvector`. Nothing here has been deployed yet: the image and settings were checked locally.
-The facts about Railway come from its documentation, read on 2026-11-27; screens and names can
-change.
+with `pgvector`. The application has not been deployed there yet: the image and settings were checked
+locally. The facts about Railway come from its documentation, read on 2026-11-27, and, where this
+guide says so, from the dashboard of a trial account on 2026-11-28; screens and names can change.
 
 Settings live in the dashboard, not in a file: `railway.json` is
 [deprecated](https://docs.railway.com/config-as-code) and new services cannot use it.
@@ -16,8 +16,13 @@ Settings live in the dashboard, not in a file: `railway.json` is
 2. Region: **US East (Virginia)** for the database and, later, the API. Railway lists
    [no South American region](https://docs.railway.com/deployments/regions); what matters most is
    that both are in the same one.
-3. [Turn on backups](https://docs.railway.com/volumes/backups) of its volume, with a daily
-   schedule. They are off until you do.
+3. [Backups](https://docs.railway.com/volumes/backups) of its volume are off until you turn them
+   on, and the dashboard asked for the **Pro** plan to create or schedule one. With Pro,
+   schedule one daily. Without it, the data has no automatic copy: fine for trying the app, but
+   arrange a copy that you have restored once before there is data you care about.
+4. The template also gave the database a **public address** (a TCP proxy under Networking). The
+   API does not use it. Unless you need to reach the database from your own computer, remove it
+   (not tried yet: check afterwards that the database is still online).
 
 There is no SQL to run by hand. On its first start the application creates the tables, and the
 three roles that migration V5 expects (`db/migration/beforeMigrate.sql`).
@@ -32,17 +37,20 @@ deploy it before its variables exist.
 Replace `pgvector` below with the name of your database service, and check the `PG...` names in
 that service's Variables tab. They are references: Railway fills them in, and you copy no password.
 
+**Use `PGHOST_PRIVATE` and `PGPORT_PRIVATE`.** In the pgvector template `PGHOST` is the database's
+**public** address: the dashboard marks it with a warning, and traffic through it is billed.
+
 | Variable | Value |
 | --- | --- |
 | `SPRING_PROFILES_ACTIVE` | `railway` (the image's default is `supabase`) |
-| `DATABASE_URL` | `jdbc:postgresql://${{pgvector.PGHOST}}:${{pgvector.PGPORT}}/${{pgvector.PGDATABASE}}` |
+| `DATABASE_URL` | `jdbc:postgresql://${{pgvector.PGHOST_PRIVATE}}:${{pgvector.PGPORT_PRIVATE}}/${{pgvector.PGDATABASE}}` |
 | `DATABASE_USERNAME` | `${{pgvector.PGUSER}}` |
 | `DATABASE_PASSWORD` | `${{pgvector.PGPASSWORD}}` |
 | `JWT_SECRET` | a new random value of at least 32 bytes, used only here |
 | `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` | `45` |
 
-`PGHOST` must be the private one (`....railway.internal`). Do not use a `DATABASE_URL` that starts
-with `postgresql://`: the application needs the `jdbc:` form above.
+Do not use a `DATABASE_URL` that starts with `postgresql://`: the application needs the `jdbc:`
+form above.
 
 **Do not skip the draining seconds.** By default Railway
 [stops the old deployment at once](https://docs.railway.com/deployments/deployment-teardown): on
@@ -93,10 +101,17 @@ first ones in the app before trying anything else.
    streams from one network, then one from another. If the second gets 429, the application is
    not reading each client's address; set `REALTIME_MAX_CONNECTIONS_PER_CLIENT=0` while you find
    out why.
-5. **Redeploy** with the app open on a phone: live updates come back by themselves, and the logs
+5. **Sign-in limit per client** (not verified against Railway's real proxy either): from one
+   network, fail to sign in to one account 10 times; the next try from there gets 429. From another
+   network, the right password must still sign in. If that one gets 429 too, all clients share one
+   address: while you find out why, set `AUTH_LIMIT_LOGIN_PER_CLIENT`,
+   `AUTH_LIMIT_LOGIN_PER_CLIENT_ACCOUNT`, `AUTH_LIMIT_REGISTER_PER_CLIENT`,
+   `AUTH_LIMIT_FORGOT_PER_CLIENT` and `AUTH_LIMIT_RESET_PER_CLIENT` to `0`. The limits per account
+   and per e-mail address stay on.
+6. **Redeploy** with the app open on a phone: live updates come back by themselves, and the logs
    do not show queued notifications being dropped.
-6. **Restore a backup** once, before there is data you care about.
-7. **App:** build it against the new address and try it on a phone:
+7. **Restore a backup** (or your own copy) once, before there is data you care about.
+8. **App:** build it against the new address and try it on a phone:
 
 ```powershell
 flutter build apk --release --dart-define=API_BASE_URL=https://<domain>
