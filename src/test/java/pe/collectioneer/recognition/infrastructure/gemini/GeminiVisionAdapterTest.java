@@ -12,7 +12,9 @@ import org.springframework.web.client.RestClient;
 import pe.collectioneer.recognition.domain.model.VisualIdentification;
 import pe.collectioneer.shared.domain.ServiceUnavailableException;
 
+import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.CancellationException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -89,10 +91,68 @@ class GeminiVisionAdapterTest {
     @Test
     @DisplayName("Persistent 5xx surfaces as AI_PROVIDER_BUSY after bounded retries")
     void failsAfterRetries() {
-        server.expect(times(2), requestTo(URL)).andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
+        server.expect(times(3), requestTo(URL)).andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
         assertThatThrownBy(() -> adapter.identify(IMAGE, "image/jpeg", List.of()))
                 .isInstanceOf(ServiceUnavailableException.class)
                 .extracting("errorCode").isEqualTo("AI_PROVIDER_BUSY");
+        server.verify();
+    }
+
+    @Test
+    @DisplayName("Each new try waits twice as long as the one before")
+    void waitsGrowBetweenTries() {
+        RestClient.Builder builder = RestClient.builder().baseUrl("https://gemini.test");
+        MockRestServiceServer busy = MockRestServiceServer.bindTo(builder).build();
+        busy.expect(times(3), requestTo(URL)).andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
+        GeminiVisionAdapter patient =
+                new GeminiVisionAdapter(builder.build(), new ObjectMapper(), "test-key", "gemini-3.8-flash", 150);
+
+        long start = System.nanoTime();
+        assertThatThrownBy(() -> patient.identify(IMAGE, "image/jpeg", List.of()))
+                .extracting("errorCode").isEqualTo("AI_PROVIDER_BUSY");
+
+        // 150 ms, then 300 ms.
+        assertThat(Duration.ofNanos(System.nanoTime() - start)).isGreaterThanOrEqualTo(Duration.ofMillis(450));
+    }
+
+    @Test
+    @DisplayName("No new try is started when it could outlast the time the app waits")
+    void noRetryWithoutTimeForIt() {
+        RestClient.Builder builder = RestClient.builder().baseUrl("https://gemini.test");
+        MockRestServiceServer busy = MockRestServiceServer.bindTo(builder).build();
+        busy.expect(times(1), requestTo(URL)).andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
+        GeminiVisionAdapter hurried = new GeminiVisionAdapter(builder.build(), new ObjectMapper(), "test-key",
+                "gemini-3.8-flash", 1, "v1", Duration.ofSeconds(25), Duration.ofSeconds(20));
+
+        assertThatThrownBy(() -> hurried.identify(IMAGE, "image/jpeg", List.of()))
+                .extracting("errorCode").isEqualTo("AI_PROVIDER_BUSY");
+        busy.verify();
+    }
+
+    @Test
+    @DisplayName("The client's timer cancelling the wait is AI_TIMEOUT, not an internal error")
+    void cancelledWaitIsATimeout() {
+        // What the JDK client throws when Spring's read timer wins the race against the exchange.
+        server.expect(times(2), requestTo(URL)).andRespond(request -> {
+            throw new CancellationException();
+        });
+
+        assertThatThrownBy(() -> adapter.identify(IMAGE, "image/jpeg", List.of()))
+                .isInstanceOf(ServiceUnavailableException.class)
+                .extracting("errorCode").isEqualTo("AI_TIMEOUT");
+        server.verify();
+    }
+
+    @Test
+    @DisplayName("An answer from the provider that is not JSON at all is AI_INVALID_RESPONSE")
+    void unreadableEnvelope() {
+        server.expect(times(1), requestTo(URL))
+                .andRespond(withSuccess("<html>maintenance</html>", MediaType.APPLICATION_JSON));
+
+        assertThatThrownBy(() -> adapter.identify(IMAGE, "image/jpeg", List.of()))
+                .isInstanceOf(ServiceUnavailableException.class)
+                .extracting("errorCode").isEqualTo("AI_INVALID_RESPONSE");
+        server.verify();
     }
 
     @Test

@@ -106,7 +106,8 @@ oauth:
 gemini:
   api-key: ${GEMINI_API_KEY:}
   model: ${GEMINI_MODEL:gemini-3.8-flash}
-  timeout-seconds: ${GEMINI_TIMEOUT_SECONDS:30}
+  # Per try. With one retry it must stay under the 60 s the app waits for a scan.
+  timeout-seconds: ${GEMINI_TIMEOUT_SECONDS:25}
 
 recognition:
   max-image-bytes: 5242880
