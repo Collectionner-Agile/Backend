@@ -9,7 +9,9 @@ public record CommunityResponse(
         String imageUrl,
         Integer memberCount,
         Integer postCount,
-        Boolean isJoined
+        Boolean isJoined,
+        // Who may edit or delete it; clients compare it with the signed-in user.
+        Long founderId
 ) {
     public static CommunityResponse fromDomain(Community community, boolean isJoined) {
         return new CommunityResponse(
@@ -19,7 +21,8 @@ public record CommunityResponse(
                 community.getImageUrl(),
                 community.getMemberCount(),
                 community.getPostCount(),
-                isJoined
+                isJoined,
+                community.getFounderId()
         );
     }
 }
