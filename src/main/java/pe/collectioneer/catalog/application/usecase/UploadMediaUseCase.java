@@ -42,7 +42,7 @@ public class UploadMediaUseCase {
     public MediaAssetResponse execute(UploadMediaRequest request) {
         Long currentUserId = SecurityUtils.getRequiredCurrentUserId();
 
-        CollectibleItem collectible = collectibleRepository.findById(request.attachedToId())
+        CollectibleItem collectible = collectibleRepository.findByIdForUpdate(request.attachedToId())
                 .orElseThrow(() -> new EntityNotFoundException("Coleccionable", request.attachedToId()));
 
         if (!collectible.getOwnerId().equals(currentUserId)) {

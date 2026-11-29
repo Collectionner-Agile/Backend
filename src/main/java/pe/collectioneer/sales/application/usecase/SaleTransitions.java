@@ -81,7 +81,7 @@ public class SaleTransitions {
         if (wasConfirmed) return responses.of(sale); // repeated tap: nothing changed, nothing to save or announce
         Sale saved = sales.save(sale);
         if (completed) {
-            collectibles.findById(saved.getCollectibleId()).ifPresent(piece -> {
+            collectibles.findByIdForUpdate(saved.getCollectibleId()).ifPresent(piece -> {
                 piece.unlinkFromSale(saved.getId());
                 piece.transferTo(saved.getBuyerId());
                 collectibles.save(piece);
@@ -95,7 +95,7 @@ public class SaleTransitions {
 
     /** The piece is free again once its sale is cancelled. */
     private void release(Sale sale) {
-        collectibles.findById(sale.getCollectibleId()).ifPresent(piece -> {
+        collectibles.findByIdForUpdate(sale.getCollectibleId()).ifPresent(piece -> {
             if (sale.getId().equals(piece.getActiveSaleId())) {
                 piece.unlinkFromSale(sale.getId());
                 collectibles.save(piece);

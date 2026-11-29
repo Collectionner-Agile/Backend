@@ -41,7 +41,7 @@ public class DeleteReviewUseCase {
         reviewRepository.deleteById(reviewId);
 
         // Recalculate rating stats for the collectible
-        collectibleRepository.findById(collectibleId).ifPresent(collectible -> {
+        collectibleRepository.findByIdForUpdate(collectibleId).ifPresent(collectible -> {
             List<Review> remaining = reviewRepository.findByCollectibleId(collectibleId);
             if (remaining.isEmpty()) {
                 collectible.setRatingStats(RatingStats.defaultNew());

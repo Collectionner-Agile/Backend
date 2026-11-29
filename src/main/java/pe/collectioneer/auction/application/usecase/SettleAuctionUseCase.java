@@ -47,7 +47,7 @@ public class SettleAuctionUseCase {
         AuctionOutcome outcome = auction.settle(now);
         auctionRepository.save(auction);
         if (outcome == AuctionOutcome.UNSOLD) {
-            collectibleRepository.findById(auction.getCollectibleId()).ifPresent(item -> {
+            collectibleRepository.findByIdForUpdate(auction.getCollectibleId()).ifPresent(item -> {
                 if (auction.getId().equals(item.getActiveAuctionId())) {
                     item.unlinkFromAuction();
                     collectibleRepository.save(item);
