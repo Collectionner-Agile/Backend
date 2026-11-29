@@ -46,10 +46,12 @@ public class CancelAuctionUseCase {
             );
         }
 
-        // Unlink collectible from auction so it is free again
+        // Free the piece, unless it has moved on: an old auction can be deleted after relisting.
         collectibleRepository.findByIdForUpdate(auction.getCollectibleId()).ifPresent(item -> {
-            item.unlinkFromAuction();
-            collectibleRepository.save(item);
+            if (auction.getId().equals(item.getActiveAuctionId())) {
+                item.unlinkFromAuction();
+                collectibleRepository.save(item);
+            }
         });
 
         auctionRepository.deleteById(auctionId);

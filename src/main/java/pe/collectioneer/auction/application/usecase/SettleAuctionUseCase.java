@@ -18,8 +18,8 @@ import java.util.Optional;
  * and the auction is settled on the next run with that bid included; two instances settling the
  * same auction collide the same way, and only one wins.
  *
- * <p>Sold: the piece stays tied to the closed auction (its sale is in progress, so it cannot be
- * auctioned again). Unsold: the piece is released and the owner can list it again.
+ * <p>Sold: the sales module turns the piece's link into a sale reserved for the winner, in this
+ * same transaction. Unsold: the piece is released and the owner can list it again.
  */
 @Service
 public class SettleAuctionUseCase {
@@ -56,7 +56,7 @@ public class SettleAuctionUseCase {
         }
         AuctionClosed closed = new AuctionClosed(auction.getId(), auction.getCollectibleId(), auction.getAuctioneerId(),
                 auction.getWinnerId(), auction.getWinningBid(), auction.bidderIds(), auction.getClosedAt());
-        // Delivered to @TransactionalEventListener(AFTER_COMMIT) listeners only if this commits.
+        // The handover listens within this transaction; AFTER_COMMIT listeners only hear it if this commits.
         events.publishEvent(closed);
         return Optional.of(closed);
     }

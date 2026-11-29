@@ -27,4 +27,6 @@ public interface SpringDataAuctionRepository extends JpaRepository<AuctionJpaEnt
     List<AuctionJpaEntity> findByCommunityId(Long communityId);
 
     Optional<AuctionJpaEntity> findByCollectibleId(Long collectibleId);
+
+    boolean existsByCollectibleId(Long collectibleId);
 }
