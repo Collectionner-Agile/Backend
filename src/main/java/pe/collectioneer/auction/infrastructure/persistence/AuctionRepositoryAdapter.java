@@ -66,6 +66,11 @@ public class AuctionRepositoryAdapter implements AuctionRepositoryPort {
     }
 
     @Override
+    public boolean existsByCollectibleId(Long collectibleId) {
+        return auctionRepo.existsByCollectibleId(collectibleId);
+    }
+
+    @Override
     public pe.collectioneer.shared.domain.PageResult<Auction> page(String status, Long communityId, Instant now, int page, int size) {
         String where = switch (status) {
             case "open" -> "a.isOpen = true AND a.deadline > :now";

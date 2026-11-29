@@ -3,6 +3,7 @@ package pe.collectioneer.catalog.application.usecase;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import pe.collectioneer.auction.domain.repository.AuctionRepositoryPort;
 import pe.collectioneer.catalog.domain.model.CollectibleItem;
 import pe.collectioneer.catalog.domain.model.MediaAsset;
 import pe.collectioneer.catalog.domain.repository.CollectibleRepositoryPort;
@@ -22,14 +23,17 @@ public class DeleteCollectibleUseCase {
     private final CollectibleRepositoryPort collectibleRepository;
     private final MediaAssetRepositoryPort mediaRepository;
     private final MediaStoragePort storage;
+    private final AuctionRepositoryPort auctionRepository;
 
     public DeleteCollectibleUseCase(
             CollectibleRepositoryPort collectibleRepository,
             MediaAssetRepositoryPort mediaRepository,
-            MediaStoragePort storage) {
+            MediaStoragePort storage,
+            AuctionRepositoryPort auctionRepository) {
         this.collectibleRepository = collectibleRepository;
         this.mediaRepository = mediaRepository;
         this.storage = storage;
+        this.auctionRepository = auctionRepository;
     }
 
     @Transactional
@@ -49,6 +53,13 @@ public class DeleteCollectibleUseCase {
             throw new BusinessRuleValidationException(
                     "No se puede eliminar una pieza vinculada a una subasta o proceso activo.",
                     "CANNOT_DELETE_ACTIVE_AUCTION_COLLECTIBLE"
+            );
+        }
+
+        if (auctionRepository.existsByCollectibleId(id)) {
+            throw new BusinessRuleValidationException(
+                    "No se puede eliminar una pieza que tuvo una subasta: su historial se conserva.",
+                    "PIECE_HAS_AUCTION_HISTORY"
             );
         }
 

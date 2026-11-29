@@ -74,6 +74,14 @@ public class Sale {
                 null, null, null, null, null, null, null);
     }
 
+    /** The sale a won auction turns into: already reserved for the winner, at the winning bid. */
+    public static Sale reservedForAuctionWinner(Long collectibleId, Long sellerId, Long winnerId, BigDecimal winningBid,
+                                                Instant now) {
+        Sale sale = list(collectibleId, sellerId, winningBid, now);
+        sale.purchase(winnerId, now);
+        return sale;
+    }
+
     /** HU05 scenarios 1–3: buy an active sale, never one that is taken or your own. */
     public void purchase(Long buyerId, Instant now) {
         if (status != SaleStatus.ACTIVE) {

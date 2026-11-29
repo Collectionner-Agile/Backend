@@ -190,11 +190,12 @@ public class NotificationProducer {
         if (event.sold()) {
             told.add(event.winnerId());
             out.add(Notification.about(event.winnerId(), "AUCTION_WON", "¡Ganaste «" + piece + "»!",
-                    "Tu oferta de " + amount + " fue la más alta.", AUCTION, event.auctionId()));
+                    "Tu oferta de " + amount + " fue la más alta. La pieza quedó reservada para ti: "
+                            + "coordina la entrega y confirma la recepción en tus compras.", AUCTION, event.auctionId()));
             String winner = users.findById(event.winnerId()).map(u -> "@" + u.getUsername()).orElse("otro coleccionista");
             if (told.add(event.auctioneerId())) {
                 out.add(Notification.about(event.auctioneerId(), "AUCTION_SOLD", "Vendiste «" + piece + "»",
-                        "Ganó " + winner + " con " + amount + ".", AUCTION, event.auctionId()));
+                        "Ganó " + winner + " con " + amount + ". Coordina la entrega y confírmala en tus ventas.", AUCTION, event.auctionId()));
             }
             for (Long bidder : event.bidderIds()) {
                 if (told.add(bidder)) {

@@ -27,5 +27,7 @@ public interface AuctionRepositoryPort {
     List<Auction> findByAuctioneerId(Long auctioneerId);
     List<Auction> findByCommunityId(Long communityId);
     Optional<Auction> findByCollectibleId(Long collectibleId);
+    /** Whether any auction, open or closed, was ever opened for the piece. */
+    boolean existsByCollectibleId(Long collectibleId);
     void deleteById(Long id);
 }
