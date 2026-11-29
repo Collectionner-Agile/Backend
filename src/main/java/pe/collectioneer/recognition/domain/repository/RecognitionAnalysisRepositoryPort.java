@@ -46,6 +46,12 @@ public interface RecognitionAnalysisRepositoryPort {
     /** Deletes the user's photos and answers, and marks their analyses as without consent. */
     TrainingDataDeletion deleteTrainingDataByUser(Long userId);
 
+    /**
+     * Removes the user's analyses and the shared records of their scanner use (counted calls and
+     * cached answers). Call after {@link #deleteTrainingDataByUser}.
+     */
+    void deleteAllByUser(Long userId);
+
     /** Photos stored before {@code cutoff}, oldest first, without their bytes. */
     List<TrainingImageRef> findTrainingImagesCreatedBefore(Instant cutoff, int limit);
 

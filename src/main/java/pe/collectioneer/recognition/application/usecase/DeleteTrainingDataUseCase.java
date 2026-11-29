@@ -29,11 +29,12 @@ public class DeleteTrainingDataUseCase {
     }
 
     /**
-     * Account deletion cascades the rows in the database; the objects in storage have to be
-     * deleted by hand. Runs inside the deletion transaction, so a storage failure aborts it.
+     * A deleted account keeps no scanner data: first the objects in storage, whose keys are in the
+     * rows, then the rows. Runs inside the deletion transaction, so a storage failure aborts it.
      */
     @EventListener
     public void onAccountDeletion(UserAccountDeletionRequested event) {
-        imageStore.deleteAll(analyses.findTrainingImageKeysByUser(event.userId()));
+        execute(event.userId());
+        analyses.deleteAllByUser(event.userId());
     }
 }

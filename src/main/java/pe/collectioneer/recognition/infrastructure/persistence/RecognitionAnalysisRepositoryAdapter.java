@@ -133,6 +133,14 @@ public class RecognitionAnalysisRepositoryAdapter implements RecognitionAnalysis
     }
 
     @Override
+    @Transactional
+    public void deleteAllByUser(Long userId) {
+        analyses.deleteByUser(userId);
+        analyses.deleteUsageByUser(userId);
+        analyses.deleteCachedAnswersByUser(userId);
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public List<TrainingImageRef> findTrainingImagesCreatedBefore(Instant cutoff, int limit) {
         return images.findCreatedBefore(cutoff, PageRequest.of(0, limit)).stream()

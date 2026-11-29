@@ -3,6 +3,7 @@ package pe.collectioneer.identity.domain.model;
 import pe.collectioneer.shared.domain.BusinessRuleValidationException;
 
 import java.time.Instant;
+import java.util.UUID;
 import java.util.regex.Pattern;
 
 public class UserAccount {
@@ -89,6 +90,24 @@ public class UserAccount {
             throw new BusinessRuleValidationException("El hash de contraseña no puede estar vacío");
         }
         this.passwordHash = newPasswordHash;
+        this.sessionVersion++;
+        this.updatedAt = Instant.now();
+    }
+
+    /**
+     * What is left of a deleted account: an anonymous owner for what it published and for the
+     * history other people share. Nothing personal remains, nobody can sign in, every session ends
+     * and the old username and email are free again.
+     */
+    public void anonymize() {
+        this.username = "cuenta_eliminada_" + UUID.randomUUID().toString().replace("-", "").substring(0, 8);
+        this.email = username + "@eliminada.invalid";
+        this.passwordHash = null;
+        this.name = "Cuenta eliminada";
+        this.avatarUrl = null;
+        this.bio = null;
+        this.location = null;
+        this.role = UserRole.ROLE_USER;
         this.sessionVersion++;
         this.updatedAt = Instant.now();
     }

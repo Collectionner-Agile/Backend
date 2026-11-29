@@ -39,6 +39,18 @@ public interface SpringDataRecognitionAnalysisRepository extends JpaRepository<R
     Slice<RecognitionAnalysisJpaEntity> findReviewed(Pageable page);
 
     @Modifying
+    @Query("DELETE FROM RecognitionAnalysisJpaEntity a WHERE a.userId = :userId")
+    int deleteByUser(@Param("userId") Long userId);
+
+    @Modifying
+    @Query("DELETE FROM RecognitionUsageJpaEntity u WHERE u.userId = :userId")
+    int deleteUsageByUser(@Param("userId") Long userId);
+
+    @Modifying
+    @Query("DELETE FROM RecognitionIdempotencyJpaEntity e WHERE e.userId = :userId")
+    int deleteCachedAnswersByUser(@Param("userId") Long userId);
+
+    @Modifying
     @Query("UPDATE RecognitionAnalysisJpaEntity a SET a.trainingConsent = false WHERE a.userId = :userId AND a.trainingConsent = true")
     int withdrawConsent(@Param("userId") Long userId);
 }
