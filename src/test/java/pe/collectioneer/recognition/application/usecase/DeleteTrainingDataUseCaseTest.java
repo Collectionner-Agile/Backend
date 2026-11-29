@@ -51,11 +51,16 @@ class DeleteTrainingDataUseCaseTest {
     }
 
     @Test
-    @DisplayName("Account deletion removes the user's objects; the cascade handles the rows")
+    @DisplayName("Account deletion removes the user's objects, then every scanner row")
     void accountDeletion() {
         when(analyses.findTrainingImageKeysByUser(9L)).thenReturn(List.of("c.jpg"));
+
         useCase.onAccountDeletion(new UserAccountDeletionRequested(9L));
-        verify(store).deleteAll(List.of("c.jpg"));
-        verify(analyses, never()).deleteTrainingDataByUser(any());
+
+        // No cascade does this: the account row stays, anonymized.
+        InOrder order = inOrder(store, analyses);
+        order.verify(store).deleteAll(List.of("c.jpg"));
+        order.verify(analyses).deleteTrainingDataByUser(9L);
+        order.verify(analyses).deleteAllByUser(9L);
     }
 }

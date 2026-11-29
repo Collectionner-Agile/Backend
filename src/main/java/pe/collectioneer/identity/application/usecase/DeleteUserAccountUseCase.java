@@ -7,7 +7,10 @@ import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import pe.collectioneer.auction.domain.model.Auction;
+import pe.collectioneer.auction.domain.repository.AuctionRepositoryPort;
 import pe.collectioneer.identity.domain.repository.UserRepositoryPort;
+import pe.collectioneer.shared.domain.BusinessRuleValidationException;
 import pe.collectioneer.shared.domain.EntityNotFoundException;
 import pe.collectioneer.shared.infrastructure.security.SecurityUtils;
 
@@ -17,11 +20,19 @@ public class DeleteUserAccountUseCase {
     private final UserRepositoryPort userRepository;
     private final PasswordEncoder passwordEncoder;
     private final ApplicationEventPublisher events;
+    private final AuctionRepositoryPort auctions;
 
-    public DeleteUserAccountUseCase(UserRepositoryPort userRepository, PasswordEncoder passwordEncoder, ApplicationEventPublisher events) {
+    public DeleteUserAccountUseCase(UserRepositoryPort userRepository, PasswordEncoder passwordEncoder, ApplicationEventPublisher events,
+                                    AuctionRepositoryPort auctions) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.events = events;
+        this.auctions = auctions;
+    }
+
+    private boolean takesPartInAnOpenAuction(Long userId) {
+        return auctions.findByAuctioneerId(userId).stream().anyMatch(a -> a.isOpen() && a.getBidCount() > 0)
+                || auctions.findByBidderId(userId).stream().anyMatch(Auction::isOpen);
     }
 
     @Transactional
@@ -37,8 +48,17 @@ public class DeleteUserAccountUseCase {
                 !passwordEncoder.matches(currentPassword, user.getPasswordHash())) {
             throw new BadCredentialsException("La contraseña actual es incorrecta.");
         }
-        // Listeners delete what the ON DELETE CASCADE cannot reach (e.g. photos in object storage).
+        // Checked before any listener runs: some delete files, which no rollback brings back.
+        if (takesPartInAnOpenAuction(targetUserId)) {
+            throw new BusinessRuleValidationException(
+                    "No puedes eliminar tu cuenta mientras tengas una subasta abierta con ofertas "
+                            + "o una puja en una subasta abierta. Inténtalo cuando cierren.",
+                    "ACCOUNT_HAS_OPEN_AUCTIONS");
+        }
+        // Each module removes the private data it holds. The row itself stays, anonymized: pieces,
+        // notes, bids and sales point at it, and other people share that history.
         events.publishEvent(new UserAccountDeletionRequested(targetUserId));
-        userRepository.deleteById(targetUserId);
+        user.anonymize();
+        userRepository.save(user);
     }
 }
