@@ -33,6 +33,13 @@ public interface CollectibleRepositoryPort {
 
     CollectibleItem save(CollectibleItem collectible);
     Optional<CollectibleItem> findById(Long id);
+
+    /**
+     * Like {@link #findById}, but locks the stored piece until the transaction ends. For a change that
+     * depends on whether the piece is free (editing it, opening a sale or an auction): the next one to
+     * ask waits and then reads the result. Must be the transaction's first read of the piece.
+     */
+    Optional<CollectibleItem> findByIdForUpdate(Long id);
     List<CollectibleItem> findAll();
     List<CollectibleItem> findByCategory(String category);
     List<CollectibleItem> findByOwnerId(Long ownerId);

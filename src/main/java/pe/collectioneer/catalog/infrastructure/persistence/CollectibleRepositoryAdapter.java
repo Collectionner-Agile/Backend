@@ -1,6 +1,7 @@
 package pe.collectioneer.catalog.infrastructure.persistence;
 
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.Query;
 import org.springframework.stereotype.Component;
@@ -54,6 +55,12 @@ public class CollectibleRepositoryAdapter implements CollectibleRepositoryPort {
     @Override
     public Optional<CollectibleItem> findById(Long id) {
         return springDataRepo.findById(id).map(this::toDomain);
+    }
+
+    @Override
+    public Optional<CollectibleItem> findByIdForUpdate(Long id) {
+        return Optional.ofNullable(entityManager.find(CollectibleJpaEntity.class, id, LockModeType.PESSIMISTIC_WRITE))
+                .map(this::toDomain);
     }
 
     @Override

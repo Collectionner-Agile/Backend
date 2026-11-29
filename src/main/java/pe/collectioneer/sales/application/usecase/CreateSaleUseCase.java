@@ -32,7 +32,7 @@ public class CreateSaleUseCase {
     @Transactional
     public SaleResponse execute(CreateSaleRequest request) {
         Long userId = SecurityUtils.getRequiredCurrentUserId();
-        CollectibleItem piece = collectibles.findById(request.collectibleId())
+        CollectibleItem piece = collectibles.findByIdForUpdate(request.collectibleId())
                 .orElseThrow(() -> new EntityNotFoundException("Coleccionable", request.collectibleId()));
         if (!piece.getOwnerId().equals(userId)) {
             throw new UnauthorizedOperationException("Solo el propietario puede poner esta pieza en venta.");

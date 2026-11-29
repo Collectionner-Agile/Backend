@@ -8,6 +8,7 @@ import pe.collectioneer.catalog.application.dto.UpdateCollectibleRequest;
 import pe.collectioneer.catalog.domain.model.CollectibleItem;
 import pe.collectioneer.catalog.domain.repository.CollectibleRepositoryPort;
 import pe.collectioneer.identity.domain.repository.UserRepositoryPort;
+import pe.collectioneer.shared.domain.BusinessRuleValidationException;
 import pe.collectioneer.shared.domain.EntityNotFoundException;
 import pe.collectioneer.shared.infrastructure.security.SecurityUtils;
 
@@ -28,12 +29,20 @@ public class UpdateCollectibleUseCase {
     public CollectibleResponse execute(Long id, UpdateCollectibleRequest request) {
         Long currentUserId = SecurityUtils.getRequiredCurrentUserId();
 
-        CollectibleItem item = collectibleRepository.findById(id)
+        CollectibleItem item = collectibleRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new EntityNotFoundException("Pieza de colección no encontrada con ID: " + id));
 
         // Ownership check - prevent IDOR
         if (!item.getOwnerId().equals(currentUserId)) {
             throw new AccessDeniedException("No tienes permisos para modificar este coleccionable.");
+        }
+
+        // Business rule: what bidders and buyers are looking at must not change under them
+        if (item.isLinkedToProcess() || item.getActiveAuctionId() != null || item.getActiveSaleId() != null) {
+            throw new BusinessRuleValidationException(
+                    "No se puede editar una pieza vinculada a una subasta o venta.",
+                    "CANNOT_EDIT_PIECE_IN_PROCESS"
+            );
         }
 
         item.updateDetails(
