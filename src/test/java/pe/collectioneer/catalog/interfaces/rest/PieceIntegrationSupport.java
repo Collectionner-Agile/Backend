@@ -20,6 +20,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.utility.DockerImageName;
 import pe.collectioneer.identity.application.dto.RegisterUserRequest;
 
 import java.time.Duration;
@@ -45,10 +46,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest(properties = {"auctions.settlement.enabled=false", "auth.rate-limit.register.per-client=0"})
 @AutoConfigureMockMvc
 @DirtiesContext
-abstract class PieceIntegrationSupport {
+public abstract class PieceIntegrationSupport {
 
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
+    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>(
+            DockerImageName.parse("pgvector/pgvector:pg16").asCompatibleSubstituteFor("postgres"));
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry) {
@@ -57,6 +59,11 @@ abstract class PieceIntegrationSupport {
         registry.add("spring.datasource.password", POSTGRES::getPassword);
         registry.add("spring.datasource.driver-class-name", () -> "org.postgresql.Driver");
         registry.add("spring.jpa.properties.hibernate.dialect", () -> "org.hibernate.dialect.PostgreSQLDialect");
+        // The schema production has, with its foreign keys: the test defaults let Hibernate invent one.
+        registry.add("spring.flyway.enabled", () -> "true");
+        // Needed on an empty database (see application.yml): V5 otherwise waits for Flyway itself for ever.
+        registry.add("spring.flyway.postgresql.transactional-lock", () -> "false");
+        registry.add("spring.jpa.hibernate.ddl-auto", () -> "validate");
     }
 
     protected static final String PASSWORD = "Password123!";
