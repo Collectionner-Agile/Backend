@@ -3,7 +3,6 @@ package pe.collectioneer.identity.application.usecase;
 import org.springframework.context.ApplicationEventPublisher;
 import pe.collectioneer.shared.domain.UserAccountDeletionRequested;
 import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -46,7 +45,8 @@ public class DeleteUserAccountUseCase {
                 .orElseThrow(() -> new EntityNotFoundException("Usuario no encontrado con ID: " + targetUserId));
         if (user.getPasswordHash() == null ||
                 !passwordEncoder.matches(currentPassword, user.getPasswordHash())) {
-            throw new BadCredentialsException("La contraseña actual es incorrecta.");
+            // Not a 401: the session is fine, and clients end it when they see one.
+            throw new BusinessRuleValidationException("La contraseña actual es incorrecta.", "CURRENT_PASSWORD_INCORRECT");
         }
         // Checked before any listener runs: some delete files, which no rollback brings back.
         if (takesPartInAnOpenAuction(targetUserId)) {

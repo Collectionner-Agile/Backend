@@ -1,11 +1,11 @@
 package pe.collectioneer.identity.application.usecase;
 
-import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pe.collectioneer.identity.application.dto.ChangePasswordRequest;
 import pe.collectioneer.identity.domain.repository.UserRepositoryPort;
+import pe.collectioneer.shared.domain.BusinessRuleValidationException;
 import pe.collectioneer.shared.domain.EntityNotFoundException;
 import pe.collectioneer.shared.infrastructure.security.SecurityUtils;
 
@@ -26,7 +26,8 @@ public class ChangePasswordUseCase {
                 .orElseThrow(() -> new EntityNotFoundException("Usuario no encontrado"));
         if (user.getPasswordHash() == null ||
                 !passwordEncoder.matches(request.currentPassword(), user.getPasswordHash())) {
-            throw new BadCredentialsException("La contraseña actual es incorrecta.");
+            // Not a 401: the session is fine, and clients end it when they see one.
+            throw new BusinessRuleValidationException("La contraseña actual es incorrecta.", "CURRENT_PASSWORD_INCORRECT");
         }
         user.updatePassword(passwordEncoder.encode(request.newPassword()));
         userRepository.save(user);

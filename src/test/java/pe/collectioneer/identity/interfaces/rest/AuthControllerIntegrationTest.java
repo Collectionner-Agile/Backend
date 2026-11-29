@@ -127,7 +127,10 @@ class AuthControllerIntegrationTest {
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new pe.collectioneer.identity.application.dto.DeleteAccountRequest("WrongPass123!"))))
-                .andExpect(status().isUnauthorized());
+                // A wrong confirmation password is a mistake in the form, not the end of the session:
+                // a 401 here makes the app sign the person out.
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("CURRENT_PASSWORD_INCORRECT"));
 
         mockMvc.perform(post("/api/v1/auth/delete-account")
                         .header("Authorization", "Bearer " + token)
