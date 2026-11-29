@@ -36,7 +36,7 @@ public class CreateAuctionUseCase {
     public AuctionResponse execute(CreateAuctionRequest request) {
         Long currentUserId = SecurityUtils.getRequiredCurrentUserId();
 
-        CollectibleItem collectible = collectibleRepository.findById(request.collectibleId())
+        CollectibleItem collectible = collectibleRepository.findByIdForUpdate(request.collectibleId())
                 .orElseThrow(() -> new EntityNotFoundException("Coleccionable", request.collectibleId()));
 
         if (!collectible.getOwnerId().equals(currentUserId)) {

@@ -47,7 +47,7 @@ public class CancelAuctionUseCase {
         }
 
         // Unlink collectible from auction so it is free again
-        collectibleRepository.findById(auction.getCollectibleId()).ifPresent(item -> {
+        collectibleRepository.findByIdForUpdate(auction.getCollectibleId()).ifPresent(item -> {
             item.unlinkFromAuction();
             collectibleRepository.save(item);
         });

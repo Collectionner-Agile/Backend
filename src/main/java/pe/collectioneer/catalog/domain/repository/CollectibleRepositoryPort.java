@@ -33,6 +33,14 @@ public interface CollectibleRepositoryPort {
 
     CollectibleItem save(CollectibleItem collectible);
     Optional<CollectibleItem> findById(Long id);
+
+    /**
+     * Like {@link #findById}, but locks the stored piece until the transaction ends. Use it whenever the
+     * piece is read in order to change or delete it: {@link #save} writes the whole row back, so a change
+     * made from an older read would undo what others did meanwhile. The next one to ask waits and then
+     * reads the result. Must be the transaction's first read of the piece.
+     */
+    Optional<CollectibleItem> findByIdForUpdate(Long id);
     List<CollectibleItem> findAll();
     List<CollectibleItem> findByCategory(String category);
     List<CollectibleItem> findByOwnerId(Long ownerId);

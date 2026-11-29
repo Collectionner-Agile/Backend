@@ -36,7 +36,7 @@ public class DeleteCollectibleUseCase {
     public void execute(Long id) {
         Long currentUserId = SecurityUtils.getRequiredCurrentUserId();
 
-        CollectibleItem item = collectibleRepository.findById(id)
+        CollectibleItem item = collectibleRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new EntityNotFoundException("Pieza de colección no encontrada con ID: " + id));
 
         // Ownership check - prevent IDOR

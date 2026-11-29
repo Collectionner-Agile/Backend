@@ -39,7 +39,7 @@ public class AddReviewUseCase {
             throw new UnauthorizedOperationException("No puedes publicar una reseña en nombre de otra persona.");
         }
 
-        CollectibleItem collectible = collectibleRepository.findById(request.collectibleId())
+        CollectibleItem collectible = collectibleRepository.findByIdForUpdate(request.collectibleId())
                 .orElseThrow(() -> new EntityNotFoundException("CollectibleItem", request.collectibleId()));
 
         reviewRepository.findByCollectibleIdAndReviewerId(request.collectibleId(), effectiveReviewerId)

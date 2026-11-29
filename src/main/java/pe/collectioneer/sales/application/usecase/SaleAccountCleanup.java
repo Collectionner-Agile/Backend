@@ -31,7 +31,7 @@ class SaleAccountCleanup {
         for (Sale sale : sales.findOpenInvolving(event.userId())) {
             sale.forceCancel(event.userId(), now);
             Sale saved = sales.save(sale);
-            collectibles.findById(saved.getCollectibleId()).ifPresent(piece -> {
+            collectibles.findByIdForUpdate(saved.getCollectibleId()).ifPresent(piece -> {
                 if (saved.getId().equals(piece.getActiveSaleId())) {
                     piece.unlinkFromSale(saved.getId());
                     collectibles.save(piece);
