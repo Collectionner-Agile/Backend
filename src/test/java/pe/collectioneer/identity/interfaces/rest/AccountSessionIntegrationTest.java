@@ -24,6 +24,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** What a session (bearer token) stays valid for. */
@@ -81,6 +82,22 @@ class AccountSessionIntegrationTest {
         me(onThisPhone).andExpect(status().isUnauthorized());
         me(elsewhere).andExpect(status().isUnauthorized());
         me(login("changes_password", "OtherPass456!")).andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("A wrong current password is refused without ending the session")
+    void wrongCurrentPasswordKeepsTheSession() throws Exception {
+        String session = register("mistypes_password", "mistypes@example.pe");
+
+        mockMvc.perform(post("/api/v1/auth/change-password")
+                        .header("Authorization", "Bearer " + session)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json(Map.of("currentPassword", "NotThatOne123!", "newPassword", "OtherPass456!"))))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("CURRENT_PASSWORD_INCORRECT")));
+
+        me(session).andExpect(status().isOk());
+        me(login("mistypes_password", PASSWORD)).andExpect(status().isOk());
     }
 
     @Test

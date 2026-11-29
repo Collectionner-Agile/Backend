@@ -10,15 +10,20 @@ import pe.collectioneer.community.application.dto.FeedItemResponse;
 import pe.collectioneer.community.domain.model.Community;
 import pe.collectioneer.community.domain.repository.CommunityRepositoryPort;
 import pe.collectioneer.identity.domain.repository.UserRepositoryPort;
+import pe.collectioneer.sales.domain.model.Sale;
+import pe.collectioneer.sales.domain.repository.SaleRepositoryPort;
 import pe.collectioneer.shared.domain.EntityNotFoundException;
 import pe.collectioneer.social.domain.model.Post;
 import pe.collectioneer.social.domain.repository.PostRepositoryPort;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @Service
 public class GetCommunityFeedUseCase {
@@ -28,18 +33,21 @@ public class GetCommunityFeedUseCase {
     private final AuctionRepositoryPort auctionRepository;
     private final PostRepositoryPort postRepository;
     private final UserRepositoryPort userRepository;
+    private final SaleRepositoryPort saleRepository;
 
     public GetCommunityFeedUseCase(
             CommunityRepositoryPort communityRepository,
             CollectibleRepositoryPort collectibleRepository,
             AuctionRepositoryPort auctionRepository,
             PostRepositoryPort postRepository,
-            UserRepositoryPort userRepository) {
+            UserRepositoryPort userRepository,
+            SaleRepositoryPort saleRepository) {
         this.communityRepository = communityRepository;
         this.collectibleRepository = collectibleRepository;
         this.auctionRepository = auctionRepository;
         this.postRepository = postRepository;
         this.userRepository = userRepository;
+        this.saleRepository = saleRepository;
     }
 
     @Transactional(readOnly = true)
@@ -72,17 +80,29 @@ public class GetCommunityFeedUseCase {
             ));
         }
 
-        // 2. Collectibles in this community
+        // 2. Collectibles in this community. An item's id is what a client opens: the auction's id
+        // for "auction", the piece's otherwise; its value is the price that goes with that.
+        Set<Long> shownInTheirAuction = new HashSet<>();
         List<CollectibleItem> collectibles = collectibleRepository.findByCommunityId(communityId);
         for (CollectibleItem c : collectibles) {
             String username = userNames.computeIfAbsent(c.getOwnerId(), id ->
                     userRepository.findById(id).map(u -> u.getUsername()).orElse("collector_" + id));
 
-            String itemType = c.getActiveSaleId() != null ? "sale"
-                    : c.isLinkedToProcess() ? "auction" : "collectible";
+            String itemType = "collectible";
+            Long targetId = c.getId();
+            BigDecimal shownValue = c.getValue();
+            if (c.getActiveSaleId() != null) {
+                itemType = "sale";
+                shownValue = saleRepository.findById(c.getActiveSaleId()).map(Sale::getPrice).orElse(shownValue);
+            } else if (c.getActiveAuctionId() != null) {
+                itemType = "auction";
+                targetId = c.getActiveAuctionId();
+                shownValue = auctionRepository.findById(targetId).map(Auction::getCurrentHighestBid).orElse(shownValue);
+                shownInTheirAuction.add(c.getId());
+            }
 
             items.add(new FeedItemResponse(
-                    c.getId(),
+                    targetId,
                     c.getName(),
                     c.getDescription(),
                     c.getCreatedAt() != null ? c.getCreatedAt().toString() : null,
@@ -92,7 +112,7 @@ public class GetCommunityFeedUseCase {
                     community.getName(),
                     itemType,
                     c.getPrimaryImageUrl(),
-                    c.getValue(),
+                    shownValue,
                     c.getRatingStats().averageRating()
             ));
         }
@@ -100,9 +120,8 @@ public class GetCommunityFeedUseCase {
         // 3. Auctions in this community
         List<Auction> auctions = auctionRepository.findByCommunityId(communityId);
         for (Auction a : auctions) {
-            // Only add if not already added by collectible item
-            boolean alreadyPresent = items.stream().anyMatch(i -> "auction".equals(i.itemType()) && i.id().equals(a.getCollectibleId()));
-            if (!alreadyPresent) {
+            // A piece already shown in its running auction brings none of its other auctions.
+            if (!shownInTheirAuction.contains(a.getCollectibleId())) {
                 String username = userNames.computeIfAbsent(a.getAuctioneerId(), id ->
                         userRepository.findById(id).map(u -> u.getUsername()).orElse("collector_" + id));
 
