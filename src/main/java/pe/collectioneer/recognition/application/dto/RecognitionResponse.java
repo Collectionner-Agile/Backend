@@ -3,11 +3,13 @@ package pe.collectioneer.recognition.application.dto;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import pe.collectioneer.recognition.domain.model.RecognitionThresholds;
+import pe.collectioneer.recognition.domain.model.CatalogCandidate;
 import pe.collectioneer.recognition.domain.model.CatalogMatch;
 import pe.collectioneer.recognition.domain.model.MatchSignals;
 import pe.collectioneer.recognition.domain.model.MatchWeights;
 import pe.collectioneer.recognition.domain.model.ProductAttribute;
 
+import java.math.BigDecimal;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -126,9 +128,17 @@ public record RecognitionResponse(
             @JsonProperty("image_url") String imageUrl,
             double score,
             @JsonProperty("auction_id") Long auctionId,
-            @JsonProperty("auction_open") boolean auctionOpen
+            @JsonProperty("auction_open") boolean auctionOpen,
+            // An open fixed-price sale of the piece; all three null when there is none.
+            @JsonProperty("sale_id") Long saleId,
+            // "active" (can be bought) or "reserved".
+            @JsonProperty("sale_status") String saleStatus,
+            @JsonProperty("sale_price") BigDecimal salePrice,
+            // The piece belongs to the person who scanned it.
+            @JsonProperty("owned_by_me") boolean ownedByMe
     ) {
         public static Match from(CatalogMatch match) {
+            CatalogCandidate.SaleOffer sale = match.candidate().sale();
             return new Match(
                     match.candidate().collectibleId(),
                     match.candidate().name(),
@@ -136,7 +146,11 @@ public record RecognitionResponse(
                     match.candidate().imageUrl(),
                     match.score(),
                     match.candidate().openAuctionId(),
-                    match.candidate().auctionOpen());
+                    match.candidate().auctionOpen(),
+                    sale == null ? null : sale.saleId(),
+                    sale == null ? null : sale.reserved() ? "reserved" : "active",
+                    sale == null ? null : sale.price(),
+                    match.candidate().ownedByViewer());
         }
     }
 

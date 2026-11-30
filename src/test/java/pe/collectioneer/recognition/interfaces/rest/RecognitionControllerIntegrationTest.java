@@ -141,7 +141,46 @@ class RecognitionControllerIntegrationTest {
                 .andExpect(jsonPath("$.catalog_match.name").value("Omega Speedmaster Professional"))
                 .andExpect(jsonPath("$.purchase_status").value("unavailable"))
                 .andExpect(jsonPath("$.suggested_action").value("view_record"))
-                .andExpect(jsonPath("$.reason").value("The object is registered but is not currently offered."));
+                .andExpect(jsonPath("$.reason_code").value("OWN_NOT_OFFERED"))
+                .andExpect(jsonPath("$.catalog_match.owned_by_me").value(true))
+                .andExpect(jsonPath("$.reason").value(
+                        "This is your object and you are not offering it. From its page you can sell it or auction it."));
+    }
+
+    @Test
+    @DisplayName("Scanning someone else's piece on sale says where to buy it and for how much")
+    void pieceOnSale() throws Exception {
+        String piece = mockMvc.perform(post("/api/v1/collectibles")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Omega Speedmaster Professional\",\"description\":\"Cronografo manual\",\"communityId\":1,\"value\":5000,\"category\":\"Relojes\"}"))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        long pieceId = objectMapper.readTree(piece).get("id").asLong();
+        String sale = mockMvc.perform(post("/api/v1/sales")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"collectibleId\":" + pieceId + ",\"price\":4200}"))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        long saleId = objectMapper.readTree(sale).get("id").asLong();
+        String visitor = mockMvc.perform(post("/api/v1/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new RegisterUserRequest("visitor", "visitor@collectioneer.pe", "Password123!", "Visitor"))))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        when(visionModel.identify(any(), eq("image/jpeg"), anyList())).thenReturn(identified("Omega Speedmaster Professional"));
+
+        mockMvc.perform(multipart("/api/v1/recognition/analyze").file(image(JPEG))
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + objectMapper.readTree(visitor).get("token").asText()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.purchase_status").value("available"))
+                .andExpect(jsonPath("$.reason_code").value("ON_SALE"))
+                .andExpect(jsonPath("$.catalog_match.sale_id").value(saleId))
+                .andExpect(jsonPath("$.catalog_match.sale_status").value("active"))
+                .andExpect(jsonPath("$.catalog_match.sale_price").value(4200.0))
+                .andExpect(jsonPath("$.catalog_match.owned_by_me").value(false));
     }
 
     @Test

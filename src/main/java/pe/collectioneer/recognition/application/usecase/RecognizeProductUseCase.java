@@ -24,6 +24,8 @@ import pe.collectioneer.recognition.domain.repository.VisionModelPort;
 import pe.collectioneer.recognition.domain.service.CatalogMatcher;
 import pe.collectioneer.recognition.domain.service.CommercialRules;
 import pe.collectioneer.recognition.domain.service.ImageSignature;
+import pe.collectioneer.sales.domain.model.SaleStatus;
+import pe.collectioneer.sales.domain.repository.SaleRepositoryPort;
 import pe.collectioneer.shared.domain.BusinessRuleValidationException;
 import pe.collectioneer.shared.domain.ServiceUnavailableException;
 import pe.collectioneer.shared.domain.UnsupportedContentException;
@@ -59,6 +61,7 @@ public class RecognizeProductUseCase {
     private final CollectibleRepositoryPort collectibleRepository;
     private final CategoryRepositoryPort categoryRepository;
     private final AuctionRepositoryPort auctionRepository;
+    private final SaleRepositoryPort saleRepository;
     private final RecognitionRateLimiter rateLimiter;
     private final RecognitionResultCache resultCache;
     private final RecognitionAnalysisRecorder recorder;
@@ -86,6 +89,7 @@ public class RecognizeProductUseCase {
             CollectibleRepositoryPort collectibleRepository,
             CategoryRepositoryPort categoryRepository,
             AuctionRepositoryPort auctionRepository,
+            SaleRepositoryPort saleRepository,
             RecognitionRateLimiter rateLimiter,
             RecognitionResultCache resultCache,
             RecognitionAnalysisRecorder recorder,
@@ -98,7 +102,8 @@ public class RecognizeProductUseCase {
             @Value("${recognition.hybrid.visual-weight:0.5}") double visualWeight,
             @Value("${recognition.hybrid.lexical-weight:0.4}") double lexicalWeight,
             @Value("${recognition.hybrid.category-weight:0.1}") double categoryWeight) {
-        this(visionModel, collectibleRepository, categoryRepository, auctionRepository, rateLimiter, resultCache, recorder,
+        this(visionModel, collectibleRepository, categoryRepository, auctionRepository, saleRepository, rateLimiter,
+                resultCache, recorder,
                 maxImageBytes, new RecognitionThresholds(minConfidence, strongMatch, minMargin, minMatchScore),
                 visualSearch, new MatchWeights(visualWeight, lexicalWeight, categoryWeight));
     }
@@ -108,11 +113,13 @@ public class RecognizeProductUseCase {
             CollectibleRepositoryPort collectibleRepository,
             CategoryRepositoryPort categoryRepository,
             AuctionRepositoryPort auctionRepository,
+            SaleRepositoryPort saleRepository,
             RecognitionRateLimiter rateLimiter,
             RecognitionResultCache resultCache,
             RecognitionAnalysisRecorder recorder,
             long maxImageBytes) {
-        this(visionModel, collectibleRepository, categoryRepository, auctionRepository, rateLimiter, resultCache, recorder,
+        this(visionModel, collectibleRepository, categoryRepository, auctionRepository, saleRepository, rateLimiter,
+                resultCache, recorder,
                 maxImageBytes, RecognitionThresholds.DEFAULTS);
     }
 
@@ -121,12 +128,14 @@ public class RecognizeProductUseCase {
             CollectibleRepositoryPort collectibleRepository,
             CategoryRepositoryPort categoryRepository,
             AuctionRepositoryPort auctionRepository,
+            SaleRepositoryPort saleRepository,
             RecognitionRateLimiter rateLimiter,
             RecognitionResultCache resultCache,
             RecognitionAnalysisRecorder recorder,
             long maxImageBytes,
             RecognitionThresholds thresholds) {
-        this(visionModel, collectibleRepository, categoryRepository, auctionRepository, rateLimiter, resultCache, recorder,
+        this(visionModel, collectibleRepository, categoryRepository, auctionRepository, saleRepository, rateLimiter,
+                resultCache, recorder,
                 maxImageBytes, thresholds, VisualCatalogSearch.disabled(), MatchWeights.PROVISIONAL_HYBRID);
     }
 
@@ -135,6 +144,7 @@ public class RecognizeProductUseCase {
             CollectibleRepositoryPort collectibleRepository,
             CategoryRepositoryPort categoryRepository,
             AuctionRepositoryPort auctionRepository,
+            SaleRepositoryPort saleRepository,
             RecognitionRateLimiter rateLimiter,
             RecognitionResultCache resultCache,
             RecognitionAnalysisRecorder recorder,
@@ -150,6 +160,7 @@ public class RecognizeProductUseCase {
         this.collectibleRepository = collectibleRepository;
         this.categoryRepository = categoryRepository;
         this.auctionRepository = auctionRepository;
+        this.saleRepository = saleRepository;
         this.rateLimiter = rateLimiter;
         this.resultCache = resultCache;
         this.recorder = recorder;
@@ -239,7 +250,7 @@ public class RecognizeProductUseCase {
         Map<Long, Double> similarity = visual.used() ? visual.similarity() : Map.of();
         List<CollectibleItem> shortlist = shortlist(identification, similarity.keySet());
         List<CatalogCandidate> candidates = toCandidates(shortlist, taxonomy);
-        List<CatalogMatch> matches = withOpenAuctions(matcher.match(identification, candidates, similarity), shortlist);
+        List<CatalogMatch> matches = withOffers(matcher.match(identification, candidates, similarity), shortlist, userId);
         String visualModel = similarity.isEmpty() ? null : visual.model();
         CommercialDecision decision = rules.decide(identification, matches);
         log.info("Recognition completed: status={} reason={} matches={} model={} visual={}",
@@ -358,25 +369,41 @@ public class RecognizeProductUseCase {
                 .toList();
     }
 
-    /** Looks up auctions only for the few ranked matches, not for the whole catalogue. */
-    private List<CatalogMatch> withOpenAuctions(List<CatalogMatch> matches, List<CollectibleItem> shortlist) {
+    /**
+     * How each ranked match is offered right now, and whether it belongs to {@code viewerId}.
+     * Auctions and sales are looked up only for these few, not for the whole catalogue.
+     */
+    private List<CatalogMatch> withOffers(List<CatalogMatch> matches, List<CollectibleItem> shortlist, Long viewerId) {
         if (matches.isEmpty()) return matches;
-        Map<Long, Long> activeAuctionByCollectible = new HashMap<>();
-        for (CollectibleItem item : shortlist) {
-            if (item.getActiveAuctionId() != null) activeAuctionByCollectible.put(item.getId(), item.getActiveAuctionId());
-        }
+        Map<Long, CollectibleItem> pieces = new HashMap<>();
+        shortlist.forEach(item -> pieces.put(item.getId(), item));
         Instant now = Instant.now(clock);
         return matches.stream()
                 .map(match -> {
-                    CatalogCandidate candidate = match.candidate();
-                    Long auctionId = activeAuctionByCollectible.get(candidate.collectibleId());
-                    if (auctionId == null) return match;
-                    return auctionRepository.findById(auctionId)
-                            .filter(auction -> isOpenAt(auction, now))
-                            .map(auction -> match.withCandidate(candidate.withAuction(auction.getId(), true)))
-                            .orElse(match);
+                    CollectibleItem item = pieces.get(match.candidate().collectibleId());
+                    if (item == null) return match;
+                    CatalogCandidate candidate = match.candidate()
+                            .ownedByViewer(viewerId != null && viewerId.equals(item.getOwnerId()));
+                    return match.withCandidate(withSale(withOpenAuction(candidate, item, now), item));
                 })
                 .toList();
+    }
+
+    private CatalogCandidate withOpenAuction(CatalogCandidate candidate, CollectibleItem item, Instant now) {
+        if (item.getActiveAuctionId() == null) return candidate;
+        return auctionRepository.findById(item.getActiveAuctionId())
+                .filter(auction -> isOpenAt(auction, now))
+                .map(auction -> candidate.withAuction(auction.getId(), true))
+                .orElse(candidate);
+    }
+
+    private CatalogCandidate withSale(CatalogCandidate candidate, CollectibleItem item) {
+        if (item.getActiveSaleId() == null) return candidate;
+        return saleRepository.findById(item.getActiveSaleId())
+                .filter(sale -> sale.getStatus().isOpen())
+                .map(sale -> candidate.withSale(new CatalogCandidate.SaleOffer(
+                        sale.getId(), sale.getStatus() == SaleStatus.RESERVED, sale.getPrice())))
+                .orElse(candidate);
     }
 
     private static boolean isOpenAt(Auction auction, Instant now) {
