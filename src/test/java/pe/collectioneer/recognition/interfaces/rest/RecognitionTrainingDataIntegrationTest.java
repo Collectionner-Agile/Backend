@@ -58,7 +58,7 @@ class RecognitionTrainingDataIntegrationTest {
     void setUp() throws Exception {
         when(visionModel.isConfigured()).thenReturn(true);
         when(visionModel.modelName()).thenReturn("gemini-test");
-        when(visionModel.identify(any(), any(), anyList())).thenReturn(new VisualIdentification(
+        when(visionModel.identify(any(), any(), anyList(), any())).thenReturn(new VisualIdentification(
                 true, true, "Game Boy Color", "handheld", "Videojuegos Retro", "Nintendo", "CGB-001",
                 List.of("NINTENDO"), List.of(), 0.9, List.of(), List.of("game boy"), true, "gemini-test"));
         token = register("collector");

@@ -14,6 +14,7 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -25,6 +26,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /** The read timeout against a real HTTP server: a mocked one never runs the client's timer. */
 class GeminiVisionAdapterTimeoutTest {
+
+    private static final Locale SPANISH = Locale.forLanguageTag("es");
 
     private static final byte[] IMAGE = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, 1, 2, 3};
 
@@ -68,7 +71,7 @@ class GeminiVisionAdapterTimeoutTest {
     }
 
     private void assertTimesOutCleanly(GeminiVisionAdapter adapter) {
-        assertThatThrownBy(() -> adapter.identify(IMAGE, "image/jpeg", List.of()))
+        assertThatThrownBy(() -> adapter.identify(IMAGE, "image/jpeg", List.of(), SPANISH))
                 .isInstanceOfSatisfying(ServiceUnavailableException.class,
                         ex -> assertThat(ex.getErrorCode()).isEqualTo("AI_TIMEOUT"));
         assertThat(requests.get()).as("a slow answer is tried again").isEqualTo(2);

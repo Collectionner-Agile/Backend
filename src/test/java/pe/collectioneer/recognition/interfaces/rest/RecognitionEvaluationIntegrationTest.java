@@ -76,8 +76,8 @@ class RecognitionEvaluationIntegrationTest {
         when(visionModel.modelName()).thenReturn("gemini-test");
         when(visionModel.promptVersion()).thenReturn("v1");
         when(visionModel.promptVersions()).thenReturn(List.of("v1", "v2"));
-        when(visionModel.identify(any(), any(), anyList())).thenReturn(omega("v1"));
-        when(visionModel.identify(any(), any(), anyList(), eq("v2"))).thenReturn(omega("v2"));
+        when(visionModel.identify(any(), any(), anyList(), any())).thenReturn(omega("v1"));
+        when(visionModel.identify(any(), any(), anyList(), any(), eq("v2"))).thenReturn(omega("v2"));
         collector = register("collector");
         admin = register("evaluator");
         users.findByUsername("evaluator").ifPresent(user -> {
@@ -120,7 +120,7 @@ class RecognitionEvaluationIntegrationTest {
         assertThat(diagnostics.get("thresholds").get("strong_match").asDouble()).isEqualTo(0.70);
         assertThat(diagnostics.get("candidates").get(0).get("name").asText()).isEqualTo("Omega Speedmaster Professional");
         assertThat(diagnostics.get("candidates").get(0).get("category_slug").asText()).isEqualTo("reloj");
-        verify(visionModel).identify(any(), any(), anyList(), eq("v2"));
+        verify(visionModel).identify(any(), any(), anyList(), any(), eq("v2"));
 
         RecognitionAnalysis stored = analyses.findById(UUID.fromString(result.get("analysis_id").asText())).orElseThrow();
         assertThat(stored.telemetry().promptVersion()).isEqualTo("v2");
@@ -133,7 +133,7 @@ class RecognitionEvaluationIntegrationTest {
     void othersIgnored() throws Exception {
         JsonNode result = analyze(collector, "diagnostics", "true", "prompt_version", "v2");
         assertThat(result.has("diagnostics")).isFalse();
-        verify(visionModel, never()).identify(any(), any(), anyList(), any());
+        verify(visionModel, never()).identify(any(), any(), anyList(), any(), any());
         assertThat(analyses.findById(UUID.fromString(result.get("analysis_id").asText())).orElseThrow()
                 .telemetry().promptVersion()).isEqualTo("v1");
     }

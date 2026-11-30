@@ -75,7 +75,7 @@ class RecognitionCurationIntegrationTest {
     }
 
     private void identify(String name, String catalogCategory, double confidence) {
-        when(visionModel.identify(any(), any(), anyList())).thenReturn(new VisualIdentification(
+        when(visionModel.identify(any(), any(), anyList(), any())).thenReturn(new VisualIdentification(
                 true, true, name, "thing", catalogCategory, null, null,
                 List.of(), List.of(), confidence, List.of(), List.of(), true, "gemini-test"));
     }
@@ -126,7 +126,7 @@ class RecognitionCurationIntegrationTest {
         assertThat(result.get("category_slug").asText()).isEqualTo("reloj");
         assertThat(result.get("catalog_category").asText()).isEqualTo("Relojes");
         verify(visionModel).identify(any(), any(), org.mockito.ArgumentMatchers.argThat(list ->
-                list.contains("reloj") && list.contains("carta-tcg") && list.size() == 8));
+                list.contains("reloj") && list.contains("carta-tcg") && list.size() == 8), any());
         UUID id = UUID.fromString(result.get("analysis_id").asText());
         assertThat(analyses.findById(id).orElseThrow().categorySlug()).isEqualTo("reloj");
     }

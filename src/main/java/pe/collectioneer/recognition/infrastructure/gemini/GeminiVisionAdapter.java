@@ -26,6 +26,7 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.CancellationException;
 
@@ -123,19 +124,20 @@ public class GeminiVisionAdapter implements VisionModelPort {
     }
 
     @Override
-    public VisualIdentification identify(byte[] image, String mimeType, List<String> catalogCategories) {
-        return identify(image, mimeType, catalogCategories, promptVersion);
+    public VisualIdentification identify(byte[] image, String mimeType, List<String> catalogCategories, Locale language) {
+        return identify(image, mimeType, catalogCategories, language, promptVersion);
     }
 
     @Override
-    public VisualIdentification identify(byte[] image, String mimeType, List<String> catalogCategories, String version) {
+    public VisualIdentification identify(byte[] image, String mimeType, List<String> catalogCategories, Locale language,
+                                         String version) {
         if (!isConfigured()) {
             throw new ServiceUnavailableException("El reconocimiento por imagen no está configurado en el servidor.", "AI_NOT_CONFIGURED");
         }
         if (!PROMPT_VERSIONS.contains(version)) {
             throw new IllegalArgumentException("unknown prompt version " + version);
         }
-        Map<String, Object> body = requestBody(image, mimeType, catalogCategories, version);
+        Map<String, Object> body = requestBody(image, mimeType, catalogCategories, version, language);
         JsonNode response = callWithRetry(body);
         return withUsage(parse(response), response, version);
     }
@@ -227,15 +229,13 @@ public class GeminiVisionAdapter implements VisionModelPort {
         }
     }
 
-    Map<String, Object> requestBody(byte[] image, String mimeType, List<String> catalogCategories) {
-        return requestBody(image, mimeType, catalogCategories, "v1");
-    }
-
-    Map<String, Object> requestBody(byte[] image, String mimeType, List<String> catalogCategories, String version) {
+    Map<String, Object> requestBody(byte[] image, String mimeType, List<String> catalogCategories, String version,
+                                    Locale language) {
         Map<String, Object> inlineData = Map.of("mimeType", mimeType, "data", Base64.getEncoder().encodeToString(image));
         List<Map<String, Object>> parts = List.of(
                 Map.of("inlineData", inlineData),
-                Map.of("text", "v2".equals(version) ? promptV2(catalogCategories) : prompt(catalogCategories)));
+                Map.of("text", ("v2".equals(version) ? promptV2(catalogCategories) : prompt(catalogCategories))
+                        + languageRule(language)));
         Map<String, Object> generationConfig = new LinkedHashMap<>();
         generationConfig.put("responseMimeType", "application/json");
         generationConfig.put("responseSchema", schema(catalogCategories));
@@ -300,6 +300,25 @@ public class GeminiVisionAdapter implements VisionModelPort {
                 - catalog_category: the id of the closest catalogue category from the list below, copied exactly, or null if none fits.
                 Catalogue categories: %s
                 """.formatted(catalogCategories.isEmpty() ? "(none registered)" : String.join(" | ", catalogCategories));
+    }
+
+    /**
+     * Only the free text a person reads follows the app's language. Attribute names are keys the app
+     * translates itself, and the other fields are what the catalogue search compares with records.
+     * Spanish unless the app is in English, the same choice the reason texts make.
+     */
+    static String languageRule(Locale language) {
+        String name = language != null && "en".equals(language.getLanguage()) ? "English" : "Spanish";
+        return """
+                Language rules:
+                - Write every attributes[].value and every ambiguities item in %s.
+                - Do not translate attributes[].name (keep it in English, snake_case). A prefix the rules \
+                above ask for stays exactly as written.
+                - product_name, brand, model, visible_text and search_keywords are not affected by these \
+                language rules: fill them as the rules above say.
+                - Inside values, keep proper names, edition titles, platform names, codes, grades and \
+                numbers as they are; text_language stays an ISO code.
+                """.formatted(name);
     }
 
     static Map<String, Object> schema(List<String> catalogCategories) {

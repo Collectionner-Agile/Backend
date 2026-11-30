@@ -75,7 +75,7 @@ class RecognitionHybridIntegrationTest {
         when(visionModel.promptVersion()).thenReturn("v1");
         when(visionModel.promptVersions()).thenReturn(List.of("v1"));
         // The model reads only "Omega": the text alone cannot tell the two Omega pieces apart.
-        when(visionModel.identify(any(), any(), anyList())).thenReturn(new VisualIdentification(
+        when(visionModel.identify(any(), any(), anyList(), any())).thenReturn(new VisualIdentification(
                 true, true, "Omega", "watch", "reloj", "Omega", null, List.of(), List.of(), 0.9,
                 List.of(), List.of(), true, "gemini-test"));
         when(embedder.isConfigured()).thenReturn(true);
