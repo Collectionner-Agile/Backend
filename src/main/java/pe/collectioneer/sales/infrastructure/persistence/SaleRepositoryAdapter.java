@@ -32,8 +32,8 @@ public class SaleRepositoryAdapter implements SaleRepositoryPort {
     }
 
     @Override
-    public List<Sale> findByStatus(SaleStatus status, int limit) {
-        return repo.findByStatusOrderByCreatedAtDescIdDesc(status.name(), PageRequest.of(0, limit))
+    public List<Sale> findByStatus(SaleStatus status, int page, int limit) {
+        return repo.findByStatusOrderByCreatedAtDescIdDesc(status.name(), PageRequest.of(page, limit))
                 .stream().map(this::toDomain).toList();
     }
 

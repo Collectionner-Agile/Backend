@@ -17,12 +17,14 @@ import pe.collectioneer.social.domain.model.Post;
 import pe.collectioneer.social.domain.repository.PostRepositoryPort;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 @Service
@@ -76,6 +78,7 @@ public class GetCommunityFeedUseCase {
                     "post",
                     null,
                     null,
+                    null,
                     null
             ));
         }
@@ -91,13 +94,16 @@ public class GetCommunityFeedUseCase {
             String itemType = "collectible";
             Long targetId = c.getId();
             BigDecimal shownValue = c.getValue();
+            Boolean auctionOpen = null;
             if (c.getActiveSaleId() != null) {
                 itemType = "sale";
                 shownValue = saleRepository.findById(c.getActiveSaleId()).map(Sale::getPrice).orElse(shownValue);
             } else if (c.getActiveAuctionId() != null) {
                 itemType = "auction";
                 targetId = c.getActiveAuctionId();
-                shownValue = auctionRepository.findById(targetId).map(Auction::getCurrentHighestBid).orElse(shownValue);
+                Optional<Auction> running = auctionRepository.findById(targetId);
+                shownValue = running.map(Auction::getCurrentHighestBid).orElse(shownValue);
+                auctionOpen = running.map(a -> a.acceptsBidsAt(Instant.now())).orElse(false);
                 shownInTheirAuction.add(c.getId());
             }
 
@@ -113,7 +119,8 @@ public class GetCommunityFeedUseCase {
                     itemType,
                     c.getPrimaryImageUrl(),
                     shownValue,
-                    c.getRatingStats().averageRating()
+                    c.getRatingStats().averageRating(),
+                    auctionOpen
             ));
         }
 
@@ -148,7 +155,8 @@ public class GetCommunityFeedUseCase {
                         "auction",
                         img,
                         a.getCurrentHighestBid(),
-                        null
+                        null,
+                        a.acceptsBidsAt(Instant.now())
                 ));
             }
         }

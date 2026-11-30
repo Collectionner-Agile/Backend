@@ -9,8 +9,8 @@ import java.util.Optional;
 public interface SaleRepositoryPort {
     Sale save(Sale sale);
     Optional<Sale> findById(Long id);
-    /** Newest first, at most {@code limit}. */
-    List<Sale> findByStatus(SaleStatus status, int limit);
+    /** Newest first: page {@code page} (from 0) of at most {@code limit} each. */
+    List<Sale> findByStatus(SaleStatus status, int page, int limit);
     /** Sales the user listed, newest first. */
     List<Sale> findBySellerId(Long sellerId);
     /** Sales the user bought or reserved, newest first. */
