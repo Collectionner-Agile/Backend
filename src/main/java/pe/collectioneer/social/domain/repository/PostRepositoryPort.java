@@ -10,5 +10,7 @@ public interface PostRepositoryPort {
     Optional<Post> findById(Long id);
     List<Post> findByCommunityId(Long communityId);
     List<Post> searchByTerm(String term);
+    /** Adds {@code delta} to the note's comment count in one statement, so simultaneous changes add up. */
+    void addToCommentCount(Long postId, int delta);
     void deleteById(Long id);
 }

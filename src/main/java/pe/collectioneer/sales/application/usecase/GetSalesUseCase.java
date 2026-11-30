@@ -24,9 +24,10 @@ public class GetSalesUseCase {
         this.responses = responses;
     }
 
-    /** Public list by status ("active" by default), newest first. */
+    /** Public list by status ("active" by default), newest first; {@code page} starts at 0. */
     @Transactional(readOnly = true)
-    public List<SaleResponse> list(String status, int limit) {
+    public List<SaleResponse> list(String status, int page, int limit) {
+        if (page < 0) throw new BusinessRuleValidationException("page debe ser 0 o mayor.", "INVALID_PAGE");
         SaleStatus parsed;
         try {
             parsed = SaleStatus.valueOf((status == null ? "active" : status).toUpperCase(Locale.ROOT));
@@ -34,7 +35,7 @@ public class GetSalesUseCase {
             throw new BusinessRuleValidationException(
                     "status debe ser active, reserved, completed o cancelled.", "INVALID_SALE_STATUS");
         }
-        return responses.of(sales.findByStatus(parsed, Math.max(1, Math.min(limit, MAX_LIST))));
+        return responses.of(sales.findByStatus(parsed, page, Math.max(1, Math.min(limit, MAX_LIST))));
     }
 
     @Transactional(readOnly = true)

@@ -14,5 +14,6 @@ public record FeedItemResponse(
         String itemType, // 'collectible' | 'post' | 'auction' | 'sale' | 'exchange'
         String imageUrl,
         BigDecimal value,
-        Double rating
+        Double rating,
+        Boolean auctionOpen // only for "auction": whether it still takes bids
 ) {}

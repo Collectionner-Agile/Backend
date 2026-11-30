@@ -39,6 +39,11 @@ public class PostRepositoryAdapter implements PostRepositoryPort {
     }
 
     @Override
+    public void addToCommentCount(Long postId, int delta) {
+        springDataRepo.addToCommentCount(postId, delta);
+    }
+
+    @Override
     public void deleteById(Long id) {
         springDataRepo.deleteById(id);
     }

@@ -34,8 +34,9 @@ public class SaleController {
     @Operation(summary = "Ventas por estado (active por defecto), más recientes primero")
     public ResponseEntity<List<SaleResponse>> list(
             @RequestParam(defaultValue = "active") String status,
-            @RequestParam(defaultValue = "50") int limit) {
-        return ResponseEntity.ok(getSales.list(status, limit));
+            @RequestParam(defaultValue = "50") int limit,
+            @RequestParam(defaultValue = "0") int page) {
+        return ResponseEntity.ok(getSales.list(status, page, limit));
     }
 
     @GetMapping("/mine")

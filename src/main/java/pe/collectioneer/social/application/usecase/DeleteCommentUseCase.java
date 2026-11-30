@@ -7,14 +7,18 @@ import pe.collectioneer.shared.domain.EntityNotFoundException;
 import pe.collectioneer.shared.infrastructure.security.SecurityUtils;
 import pe.collectioneer.social.domain.model.Comment;
 import pe.collectioneer.social.domain.repository.CommentRepositoryPort;
+import pe.collectioneer.social.domain.repository.PostRepositoryPort;
 
 @Service
 public class DeleteCommentUseCase {
 
     private final CommentRepositoryPort commentRepository;
 
-    public DeleteCommentUseCase(CommentRepositoryPort commentRepository) {
+    private final PostRepositoryPort postRepository;
+
+    public DeleteCommentUseCase(CommentRepositoryPort commentRepository, PostRepositoryPort postRepository) {
         this.commentRepository = commentRepository;
+        this.postRepository = postRepository;
     }
 
     @Transactional
@@ -29,5 +33,8 @@ public class DeleteCommentUseCase {
         }
 
         commentRepository.deleteById(commentId);
+        if ("POST".equalsIgnoreCase(comment.getTargetType())) {
+            postRepository.addToCommentCount(comment.getTargetId(), -1);
+        }
     }
 }

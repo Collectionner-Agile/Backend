@@ -38,10 +38,7 @@ public class AddCommentUseCase {
         Comment saved = commentRepository.save(newComment);
 
         if ("POST".equalsIgnoreCase(targetType)) {
-            postRepository.findById(targetId).ifPresent(p -> {
-                p.incrementComments();
-                postRepository.save(p);
-            });
+            postRepository.addToCommentCount(targetId, 1);
         }
 
         Optional<UserAccount> userOpt = userRepository.findById(currentUserId);
