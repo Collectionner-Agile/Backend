@@ -1,5 +1,6 @@
 package pe.collectioneer.recognition.domain.service;
 
+import pe.collectioneer.recognition.domain.model.CatalogCandidate;
 import pe.collectioneer.recognition.domain.model.CatalogMatch;
 import pe.collectioneer.recognition.domain.model.CommercialDecision;
 import pe.collectioneer.recognition.domain.model.PurchaseStatus;
@@ -10,9 +11,10 @@ import pe.collectioneer.recognition.domain.model.VisualIdentification;
 import java.util.List;
 
 /**
- * Collectioneer offers objects only through auctions; there is no fixed-price checkout in the
- * backend. A visual match therefore never confirms a purchase: at most it points to an open auction
- * where the final price is set by bidding, and only when the match is unambiguous.
+ * What a scan can honestly say about the piece it recognised. A visual match never confirms a
+ * purchase: only when it is unambiguous does it point to an open auction or a fixed-price sale,
+ * and the piece's own page is where anything is bought. Every answer has its own reason code, so
+ * the app can always offer a next step, including when the piece belongs to whoever scanned it.
  */
 public final class CommercialRules {
 
@@ -53,9 +55,25 @@ public final class CommercialRules {
             return new CommercialDecision(PurchaseStatus.REQUIRES_VERIFICATION, SuggestedAction.REVIEW_MATCHES,
                     ambiguous ? "AMBIGUOUS_MATCH" : "WEAK_MATCH");
         }
-        if (best.candidate().openAuctionId() != null && best.candidate().auctionOpen()) {
-            return new CommercialDecision(PurchaseStatus.AVAILABLE, SuggestedAction.PLACE_BID, "OPEN_AUCTION");
+        return offerOf(best.candidate());
+    }
+
+    private static CommercialDecision offerOf(CatalogCandidate piece) {
+        boolean own = piece.ownedByViewer();
+        if (piece.openAuctionId() != null && piece.auctionOpen()) {
+            return own
+                    ? new CommercialDecision(PurchaseStatus.AVAILABLE, SuggestedAction.VIEW_RECORD, "OWN_OPEN_AUCTION")
+                    : new CommercialDecision(PurchaseStatus.AVAILABLE, SuggestedAction.PLACE_BID, "OPEN_AUCTION");
         }
-        return new CommercialDecision(PurchaseStatus.UNAVAILABLE, SuggestedAction.VIEW_RECORD, "NOT_OFFERED");
+        if (piece.sale() != null) {
+            // A reservation reads the same for both sides: the piece cannot be bought any more.
+            if (piece.sale().reserved()) {
+                return new CommercialDecision(PurchaseStatus.UNAVAILABLE, SuggestedAction.VIEW_RECORD, "SALE_RESERVED");
+            }
+            return new CommercialDecision(PurchaseStatus.AVAILABLE, SuggestedAction.VIEW_RECORD,
+                    own ? "OWN_ON_SALE" : "ON_SALE");
+        }
+        return new CommercialDecision(PurchaseStatus.UNAVAILABLE, SuggestedAction.VIEW_RECORD,
+                own ? "OWN_NOT_OFFERED" : "NOT_OFFERED");
     }
 }

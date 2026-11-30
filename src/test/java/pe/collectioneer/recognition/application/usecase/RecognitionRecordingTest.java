@@ -48,7 +48,8 @@ class RecognitionRecordingTest {
         when(cache.get(any(), any())).thenReturn(Optional.empty());
         CategoryRepositoryPort categories = mock(CategoryRepositoryPort.class);
         when(categories.resolver()).thenReturn(new CategoryResolver(List.of()));
-        useCase = new RecognizeProductUseCase(vision, collectibles, categories, auctions, limiter, cache, recorder, 5_242_880);
+        useCase = new RecognizeProductUseCase(vision, collectibles, categories, auctions,
+                mock(pe.collectioneer.sales.domain.repository.SaleRepositoryPort.class), limiter, cache, recorder, 5_242_880);
     }
 
     @Test

@@ -1,7 +1,7 @@
 package pe.collectioneer.recognition.domain.model;
 
 public enum PurchaseStatus {
-    /** A matching record is offered through an open auction; the final price is set by bidding. */
+    /** A matching record is offered: in an open auction, or for sale at a fixed price. */
     AVAILABLE,
     /** A matching record exists but it is not currently offered. */
     UNAVAILABLE,
