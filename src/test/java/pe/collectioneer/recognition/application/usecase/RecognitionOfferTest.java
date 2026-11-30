@@ -52,7 +52,7 @@ class RecognitionOfferTest {
         when(collectibles.findSearchCandidates(anyList(), anyInt())).thenReturn(List.of(piece));
         VisionModelPort vision = mock(VisionModelPort.class);
         when(vision.isConfigured()).thenReturn(true);
-        when(vision.identify(any(), any(), anyList())).thenReturn(new VisualIdentification(
+        when(vision.identify(any(), any(), anyList(), any())).thenReturn(new VisualIdentification(
                 true, true, "Nintendo Game Boy DMG", "handheld", null, "Nintendo", null,
                 List.of(), List.of(), 0.95, List.of(), List.of(), true, "gemini-test"));
         RecognitionRateLimiter limiter = mock(RecognitionRateLimiter.class);

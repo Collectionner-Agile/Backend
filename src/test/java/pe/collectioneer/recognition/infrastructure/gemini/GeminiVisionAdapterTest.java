@@ -14,10 +14,12 @@ import pe.collectioneer.shared.domain.ServiceUnavailableException;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.CancellationException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.client.ExpectedCount.times;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath;
@@ -30,6 +32,8 @@ class GeminiVisionAdapterTest {
 
     private static final String URL = "https://gemini.test/v1beta/models/gemini-3.8-flash:generateContent";
     private static final byte[] IMAGE = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, 1, 2, 3, 4, 5, 6, 7, 8, 9};
+    private static final Locale SPANISH = Locale.forLanguageTag("es");
+    private static final String PLAIN_ANSWER = "{\"detected\":false}";
 
     private MockRestServiceServer server;
     private GeminiVisionAdapter adapter;
@@ -64,7 +68,7 @@ class GeminiVisionAdapterTest {
                          "confidence":0.87,"ambiguities":["region not visible"],"search_keywords":["mario","n64"]}
                         """), MediaType.APPLICATION_JSON));
 
-        VisualIdentification result = adapter.identify(IMAGE, "image/jpeg", List.of("Videojuegos Retro"));
+        VisualIdentification result = adapter.identify(IMAGE, "image/jpeg", List.of("Videojuegos Retro"), SPANISH);
 
         assertThat(result.productName()).isEqualTo("Super Mario 64");
         assertThat(result.brand()).isEqualTo("Nintendo");
@@ -84,7 +88,7 @@ class GeminiVisionAdapterTest {
                  "visible_text":[],"attributes":[],"ambiguities":[],"search_keywords":[]}
                 """), MediaType.APPLICATION_JSON));
 
-        assertThat(adapter.identify(IMAGE, "image/jpeg", List.of()).detected()).isFalse();
+        assertThat(adapter.identify(IMAGE, "image/jpeg", List.of(), SPANISH).detected()).isFalse();
         server.verify();
     }
 
@@ -92,7 +96,7 @@ class GeminiVisionAdapterTest {
     @DisplayName("Persistent 5xx surfaces as AI_PROVIDER_BUSY after bounded retries")
     void failsAfterRetries() {
         server.expect(times(3), requestTo(URL)).andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
-        assertThatThrownBy(() -> adapter.identify(IMAGE, "image/jpeg", List.of()))
+        assertThatThrownBy(() -> adapter.identify(IMAGE, "image/jpeg", List.of(), SPANISH))
                 .isInstanceOf(ServiceUnavailableException.class)
                 .extracting("errorCode").isEqualTo("AI_PROVIDER_BUSY");
         server.verify();
@@ -108,7 +112,7 @@ class GeminiVisionAdapterTest {
                 new GeminiVisionAdapter(builder.build(), new ObjectMapper(), "test-key", "gemini-3.8-flash", 150);
 
         long start = System.nanoTime();
-        assertThatThrownBy(() -> patient.identify(IMAGE, "image/jpeg", List.of()))
+        assertThatThrownBy(() -> patient.identify(IMAGE, "image/jpeg", List.of(), SPANISH))
                 .extracting("errorCode").isEqualTo("AI_PROVIDER_BUSY");
 
         // 150 ms, then 300 ms.
@@ -124,7 +128,7 @@ class GeminiVisionAdapterTest {
         GeminiVisionAdapter hurried = new GeminiVisionAdapter(builder.build(), new ObjectMapper(), "test-key",
                 "gemini-3.8-flash", 1, "v1", Duration.ofSeconds(25), Duration.ofSeconds(20));
 
-        assertThatThrownBy(() -> hurried.identify(IMAGE, "image/jpeg", List.of()))
+        assertThatThrownBy(() -> hurried.identify(IMAGE, "image/jpeg", List.of(), SPANISH))
                 .extracting("errorCode").isEqualTo("AI_PROVIDER_BUSY");
         busy.verify();
     }
@@ -137,7 +141,7 @@ class GeminiVisionAdapterTest {
             throw new CancellationException();
         });
 
-        assertThatThrownBy(() -> adapter.identify(IMAGE, "image/jpeg", List.of()))
+        assertThatThrownBy(() -> adapter.identify(IMAGE, "image/jpeg", List.of(), SPANISH))
                 .isInstanceOf(ServiceUnavailableException.class)
                 .extracting("errorCode").isEqualTo("AI_TIMEOUT");
         server.verify();
@@ -149,7 +153,7 @@ class GeminiVisionAdapterTest {
         server.expect(times(1), requestTo(URL))
                 .andRespond(withSuccess("<html>maintenance</html>", MediaType.APPLICATION_JSON));
 
-        assertThatThrownBy(() -> adapter.identify(IMAGE, "image/jpeg", List.of()))
+        assertThatThrownBy(() -> adapter.identify(IMAGE, "image/jpeg", List.of(), SPANISH))
                 .isInstanceOf(ServiceUnavailableException.class)
                 .extracting("errorCode").isEqualTo("AI_INVALID_RESPONSE");
         server.verify();
@@ -159,7 +163,7 @@ class GeminiVisionAdapterTest {
     @DisplayName("Rejected credentials are not retried")
     void authErrors() {
         server.expect(times(1), requestTo(URL)).andRespond(withStatus(HttpStatus.FORBIDDEN));
-        assertThatThrownBy(() -> adapter.identify(IMAGE, "image/jpeg", List.of()))
+        assertThatThrownBy(() -> adapter.identify(IMAGE, "image/jpeg", List.of(), SPANISH))
                 .extracting("errorCode").isEqualTo("AI_PROVIDER_AUTH");
         server.verify();
     }
@@ -168,7 +172,7 @@ class GeminiVisionAdapterTest {
     @DisplayName("Non-JSON answers are rejected instead of guessed")
     void invalidAnswer() {
         server.expect(requestTo(URL)).andRespond(withSuccess(answer("not json at all"), MediaType.APPLICATION_JSON));
-        assertThatThrownBy(() -> adapter.identify(IMAGE, "image/jpeg", List.of()))
+        assertThatThrownBy(() -> adapter.identify(IMAGE, "image/jpeg", List.of(), SPANISH))
                 .extracting("errorCode").isEqualTo("AI_INVALID_RESPONSE");
     }
 
@@ -177,7 +181,7 @@ class GeminiVisionAdapterTest {
     void safetyBlock() {
         server.expect(requestTo(URL)).andRespond(withSuccess(
                 "{\"candidates\":[{\"finishReason\":\"SAFETY\"}]}", MediaType.APPLICATION_JSON));
-        VisualIdentification result = adapter.identify(IMAGE, "image/jpeg", List.of());
+        VisualIdentification result = adapter.identify(IMAGE, "image/jpeg", List.of(), SPANISH);
         assertThat(result.imageUsable()).isFalse();
         assertThat(result.detected()).isFalse();
     }
@@ -187,7 +191,7 @@ class GeminiVisionAdapterTest {
     void notConfigured() {
         GeminiVisionAdapter unconfigured = new GeminiVisionAdapter(RestClient.create(), new ObjectMapper(), " ", "m", 1);
         assertThat(unconfigured.isConfigured()).isFalse();
-        assertThatThrownBy(() -> unconfigured.identify(IMAGE, "image/jpeg", List.of()))
+        assertThatThrownBy(() -> unconfigured.identify(IMAGE, "image/jpeg", List.of(), SPANISH))
                 .extracting("errorCode").isEqualTo("AI_NOT_CONFIGURED");
     }
 
@@ -201,7 +205,7 @@ class GeminiVisionAdapterTest {
                          "usageMetadata":{"promptTokenCount":1290,"candidatesTokenCount":180,"thoughtsTokenCount":20}}
                         """, MediaType.APPLICATION_JSON));
 
-        VisualIdentification result = adapter.identify(IMAGE, "image/jpeg", List.of(), "v2");
+        VisualIdentification result = adapter.identify(IMAGE, "image/jpeg", List.of(), SPANISH, "v2");
 
         assertThat(result.promptVersion()).isEqualTo("v2");
         assertThat(result.inputTokens()).isEqualTo(1290);
@@ -211,12 +215,58 @@ class GeminiVisionAdapterTest {
         server.verify();
     }
 
+    private void expectPrompt(String... fragments) {
+        var expectation = server.expect(requestTo(URL));
+        for (String fragment : fragments) {
+            expectation.andExpect(jsonPath("$.contents[0].parts[1].text").value(containsString(fragment)));
+        }
+        expectation.andRespond(withSuccess(answer(PLAIN_ANSWER), MediaType.APPLICATION_JSON));
+    }
+
+    @Test
+    @DisplayName("What a person reads (attribute values, doubts) is asked for in Spanish")
+    void asksForSpanishDetails() {
+        expectPrompt("Write every attributes[].value and every ambiguities item in Spanish");
+        adapter.identify(IMAGE, "image/jpeg", List.of(), SPANISH);
+        server.verify();
+    }
+
+    @Test
+    @DisplayName("With the app in English the same text is asked for in English")
+    void asksForEnglishDetails() {
+        expectPrompt("Write every attributes[].value and every ambiguities item in English");
+        adapter.identify(IMAGE, "image/jpeg", List.of(), Locale.US);
+        server.verify();
+    }
+
+    @Test
+    @DisplayName("A language the app does not offer, or none, reads as Spanish, like the reason texts")
+    void otherLanguagesReadAsSpanish() {
+        expectPrompt("every ambiguities item in Spanish");
+        expectPrompt("every ambiguities item in Spanish");
+        adapter.identify(IMAGE, "image/jpeg", List.of(), Locale.FRANCE);
+        adapter.identify(IMAGE, "image/jpeg", List.of(), null);
+        server.verify();
+    }
+
+    @Test
+    @DisplayName("What the app and the catalogue search rely on is never translated, in either prompt")
+    void keepsMatchingFieldsUntouched() {
+        String keep = "Do not translate attributes[].name (keep it in English, snake_case)";
+        String matching = "product_name, brand, model, visible_text and search_keywords";
+        expectPrompt(keep, matching);
+        expectPrompt(keep, matching, "possible reproduction:");
+        adapter.identify(IMAGE, "image/jpeg", List.of(), SPANISH, "v1");
+        adapter.identify(IMAGE, "image/jpeg", List.of(), SPANISH, "v2");
+        server.verify();
+    }
+
     @Test
     @DisplayName("v1 stays the default prompt; unknown versions are refused")
     void promptVersions() {
         assertThat(GeminiVisionAdapter.prompt(List.of())).doesNotContain("possible reproduction:");
         assertThat(GeminiVisionAdapter.promptV2(List.of("reloj"))).contains("set_number").contains("reloj");
-        assertThatThrownBy(() -> adapter.identify(IMAGE, "image/jpeg", List.of(), "v9"))
+        assertThatThrownBy(() -> adapter.identify(IMAGE, "image/jpeg", List.of(), SPANISH, "v9"))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new GeminiVisionAdapter(RestClient.builder().build(), new ObjectMapper(), "k", "m", 1, "v9"))
                 .isInstanceOf(IllegalStateException.class);

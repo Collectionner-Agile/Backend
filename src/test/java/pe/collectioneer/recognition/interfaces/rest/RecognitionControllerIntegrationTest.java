@@ -88,7 +88,7 @@ class RecognitionControllerIntegrationTest {
     void requiresAuthentication() throws Exception {
         mockMvc.perform(multipart("/api/v1/recognition/analyze").file(image(JPEG)))
                 .andExpect(status().isUnauthorized());
-        verify(visionModel, never()).identify(any(), any(), anyList());
+        verify(visionModel, never()).identify(any(), any(), anyList(), any());
     }
 
     @Test
@@ -98,7 +98,7 @@ class RecognitionControllerIntegrationTest {
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(status().isUnsupportedMediaType())
                 .andExpect(jsonPath("$.errorCode").value("UNSUPPORTED_IMAGE_TYPE"));
-        verify(visionModel, never()).identify(any(), any(), anyList());
+        verify(visionModel, never()).identify(any(), any(), anyList(), any());
     }
 
     @Test
@@ -129,7 +129,7 @@ class RecognitionControllerIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"Omega Speedmaster Professional\",\"description\":\"Cronografo manual\",\"communityId\":1,\"value\":5000,\"category\":\"Relojes\"}"))
                 .andExpect(status().isCreated());
-        when(visionModel.identify(any(), eq("image/jpeg"), anyList())).thenReturn(identified("Omega Speedmaster Professional"));
+        when(visionModel.identify(any(), eq("image/jpeg"), anyList(), any())).thenReturn(identified("Omega Speedmaster Professional"));
 
         mockMvc.perform(multipart("/api/v1/recognition/analyze").file(image(JPEG))
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
@@ -145,6 +145,20 @@ class RecognitionControllerIntegrationTest {
                 .andExpect(jsonPath("$.catalog_match.owned_by_me").value(true))
                 .andExpect(jsonPath("$.reason").value(
                         "This is your object and you are not offering it. From its page you can sell it or auction it."));
+    }
+
+    @Test
+    @DisplayName("The model is told the language the app is in")
+    void modelGetsTheAppLanguage() throws Exception {
+        when(visionModel.identify(any(), eq("image/jpeg"), anyList(), any())).thenReturn(identified("Something"));
+
+        mockMvc.perform(multipart("/api/v1/recognition/analyze").file(image(JPEG))
+                        .header(HttpHeaders.ACCEPT_LANGUAGE, "en")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk());
+
+        verify(visionModel).identify(any(), eq("image/jpeg"), anyList(),
+                org.mockito.ArgumentMatchers.argThat(locale -> locale != null && "en".equals(locale.getLanguage())));
     }
 
     @Test
@@ -170,7 +184,7 @@ class RecognitionControllerIntegrationTest {
                                 new RegisterUserRequest("visitor", "visitor@collectioneer.pe", "Password123!", "Visitor"))))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
-        when(visionModel.identify(any(), eq("image/jpeg"), anyList())).thenReturn(identified("Omega Speedmaster Professional"));
+        when(visionModel.identify(any(), eq("image/jpeg"), anyList(), any())).thenReturn(identified("Omega Speedmaster Professional"));
 
         mockMvc.perform(multipart("/api/v1/recognition/analyze").file(image(JPEG))
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + objectMapper.readTree(visitor).get("token").asText()))
@@ -186,7 +200,7 @@ class RecognitionControllerIntegrationTest {
     @Test
     @DisplayName("Unknown object is reported as not in catalogue")
     void notInCatalogue() throws Exception {
-        when(visionModel.identify(any(), any(), anyList())).thenReturn(identified("Patek Calatrava 1932"));
+        when(visionModel.identify(any(), any(), anyList(), any())).thenReturn(identified("Patek Calatrava 1932"));
         mockMvc.perform(multipart("/api/v1/recognition/analyze").file(image(JPEG))
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
                 .andExpect(status().isOk())
@@ -197,20 +211,20 @@ class RecognitionControllerIntegrationTest {
     @Test
     @DisplayName("Same Idempotency-Key returns the cached result without a second paid call")
     void idempotentRetries() throws Exception {
-        when(visionModel.identify(any(), any(), anyList())).thenReturn(identified("Something"));
+        when(visionModel.identify(any(), any(), anyList(), any())).thenReturn(identified("Something"));
         for (int i = 0; i < 2; i++) {
             mockMvc.perform(multipart("/api/v1/recognition/analyze").file(image(JPEG))
                             .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                             .header("Idempotency-Key", "scan-0001-abcdef"))
                     .andExpect(status().isOk());
         }
-        verify(visionModel, times(1)).identify(any(), any(), anyList());
+        verify(visionModel, times(1)).identify(any(), any(), anyList(), any());
     }
 
     @Test
     @DisplayName("Per-user rate limit returns 429 with Retry-After; provider failures do not consume quota")
     void rateLimited() throws Exception {
-        when(visionModel.identify(any(), any(), anyList()))
+        when(visionModel.identify(any(), any(), anyList(), any()))
                 .thenThrow(new ServiceUnavailableException("busy", "AI_PROVIDER_BUSY"))
                 .thenReturn(identified("Something"));
         mockMvc.perform(multipart("/api/v1/recognition/analyze").file(image(JPEG))

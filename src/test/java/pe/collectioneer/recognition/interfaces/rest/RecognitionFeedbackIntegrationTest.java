@@ -58,7 +58,7 @@ class RecognitionFeedbackIntegrationTest {
     void setUp() throws Exception {
         when(visionModel.isConfigured()).thenReturn(true);
         when(visionModel.modelName()).thenReturn("gemini-test");
-        when(visionModel.identify(any(), any(), anyList())).thenReturn(new VisualIdentification(
+        when(visionModel.identify(any(), any(), anyList(), any())).thenReturn(new VisualIdentification(
                 true, true, "Omega Speedmaster Professional", "watch", "Relojes", "Omega", "311.30",
                 List.of("OMEGA"), List.of(), 0.9, List.of(), List.of("omega"), true, "gemini-test"));
         token = register("scanner");

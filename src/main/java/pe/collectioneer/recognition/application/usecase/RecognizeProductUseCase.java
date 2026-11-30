@@ -228,8 +228,8 @@ public class RecognizeProductUseCase {
         long started = System.nanoTime();
         try {
             raw = options.promptVersion() == null
-                    ? visionModel.identify(image, mimeType, categories)
-                    : visionModel.identify(image, mimeType, categories, options.promptVersion());
+                    ? visionModel.identify(image, mimeType, categories, locale)
+                    : visionModel.identify(image, mimeType, categories, locale, options.promptVersion());
         } catch (ServiceUnavailableException ex) {
             visualPending.cancel();
             rateLimiter.release(permit);
