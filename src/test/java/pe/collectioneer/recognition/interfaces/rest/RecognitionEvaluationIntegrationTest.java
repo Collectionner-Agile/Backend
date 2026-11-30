@@ -120,6 +120,9 @@ class RecognitionEvaluationIntegrationTest {
         assertThat(diagnostics.get("thresholds").get("strong_match").asDouble()).isEqualTo(0.70);
         assertThat(diagnostics.get("candidates").get(0).get("name").asText()).isEqualTo("Omega Speedmaster Professional");
         assertThat(diagnostics.get("candidates").get(0).get("category_slug").asText()).isEqualTo("reloj");
+        // "Professional" was not read: one word in three is too much to take the name as agreed.
+        assertThat(diagnostics.get("candidates").get(0).path("names_agree").isBoolean()).isTrue();
+        assertThat(diagnostics.get("candidates").get(0).path("names_agree").asBoolean()).isFalse();
         verify(visionModel).identify(any(), any(), anyList(), any(), eq("v2"));
 
         RecognitionAnalysis stored = analyses.findById(UUID.fromString(result.get("analysis_id").asText())).orElseThrow();

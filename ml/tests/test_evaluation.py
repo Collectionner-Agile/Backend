@@ -34,6 +34,13 @@ class DecisionTest(unittest.TestCase):
                          "a candidate below the listing minimum does not make it ambiguous")
         self.assertIsNone(decide(record("reloj", 1, 0.9, [(1, 0.8)], usable=False), DEFAULTS))
 
+    def test_decide_does_not_name_a_piece_whose_name_does_not_agree(self):
+        r = record("reloj", 1, 0.9, [(1, 0.8)])
+        r["response"]["diagnostics"]["candidates"][0]["names_agree"] = False
+        self.assertIsNone(decide(r, DEFAULTS), "names differ, whatever the score")
+        r["response"]["diagnostics"]["candidates"][0]["names_agree"] = True
+        self.assertEqual(decide(r, DEFAULTS), 1)
+
     def test_records_without_diagnostics_are_refused(self):
         r = record("reloj", 1, 0.9, [(1, 0.8)])
         del r["response"]["diagnostics"]

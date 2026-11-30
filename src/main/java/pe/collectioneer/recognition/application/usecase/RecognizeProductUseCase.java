@@ -293,7 +293,7 @@ public class RecognizeProductUseCase {
                 shortlist.size(),
                 RecognitionResponse.Thresholds.from(thresholds),
                 matcher.rank(identification, candidates, similarity, DIAGNOSTIC_CANDIDATES).stream()
-                        .map(RecognitionResponse.Candidate::from)
+                        .map(match -> RecognitionResponse.Candidate.from(match, identification))
                         .toList(),
                 new RecognitionResponse.VisualSearch(
                         visual.status().name().toLowerCase(Locale.ROOT),

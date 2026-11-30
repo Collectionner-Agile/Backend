@@ -42,6 +42,8 @@ objects and must not be used as training data.
 4. `calibrate_thresholds.py` replays the decision rules over a grid and prints the thresholds
    that maximise coverage with precision of confident answers ≥ target (0.95 by default), plus
    the environment variables to set. With too few confident answers it recommends nothing.
+   One condition is not a threshold: the scan and the record must agree on the name in both
+   directions (`CatalogMatcher.namesAgree`, reported as `names_agree` in the diagnostics).
 5. Every week, `metrics_report.py` prints the production dashboard (user "¿Acertamos?" rate,
    abstentions, reviews, latency, tokens and cost when `RECOGNITION_COST_*` is set).
 

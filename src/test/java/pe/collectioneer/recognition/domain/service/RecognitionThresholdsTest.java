@@ -14,30 +14,33 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class RecognitionThresholdsTest {
 
+    /** Read and recorded under the same name: only the numbers decide here. */
+    private static final String PIECE = "Omega Speedmaster";
+
     private static VisualIdentification identified(double confidence, String name) {
         return new VisualIdentification(true, true, name, "watch", null, null, null,
                 List.of(), List.of(), confidence, List.of(), List.of(), true, "m");
     }
 
     private static CatalogMatch match(long id, double score) {
-        return new CatalogMatch(new CatalogCandidate(id, "x", "", "c", null, 9L, true), score);
+        return new CatalogMatch(new CatalogCandidate(id, PIECE, "", "c", null, 9L, true), score);
     }
 
     @Test
     @DisplayName("Defaults reproduce the original hand-set numbers")
     void defaults() {
         assertThat(RecognitionThresholds.DEFAULTS).isEqualTo(new RecognitionThresholds(0.40, 0.60, 0.15, 0.30));
-        assertThat(new CommercialRules().decide(identified(0.9, "x"), List.of(match(1, 0.7))).reasonCode()).isEqualTo("OPEN_AUCTION");
+        assertThat(new CommercialRules().decide(identified(0.9, PIECE), List.of(match(1, 0.7))).reasonCode()).isEqualTo("OPEN_AUCTION");
     }
 
     @Test
     @DisplayName("Configured thresholds change the decision without code changes")
     void configured() {
         CommercialRules strict = new CommercialRules(new RecognitionThresholds(0.5, 0.8, 0.2, 0.3));
-        assertThat(strict.decide(identified(0.9, "x"), List.of(match(1, 0.7))).reasonCode()).isEqualTo("WEAK_MATCH");
-        assertThat(strict.decide(identified(0.45, "x"), List.of(match(1, 0.9))).reasonCode()).isEqualTo("LOW_CONFIDENCE");
-        assertThat(strict.decide(identified(0.9, "x"), List.of(match(1, 0.9), match(2, 0.75))).reasonCode()).isEqualTo("AMBIGUOUS_MATCH");
-        assertThat(strict.decide(identified(0.9, "x"), List.of(match(1, 0.9), match(2, 0.65))).reasonCode()).isEqualTo("OPEN_AUCTION");
+        assertThat(strict.decide(identified(0.9, PIECE), List.of(match(1, 0.7))).reasonCode()).isEqualTo("WEAK_MATCH");
+        assertThat(strict.decide(identified(0.45, PIECE), List.of(match(1, 0.9))).reasonCode()).isEqualTo("LOW_CONFIDENCE");
+        assertThat(strict.decide(identified(0.9, PIECE), List.of(match(1, 0.9), match(2, 0.75))).reasonCode()).isEqualTo("AMBIGUOUS_MATCH");
+        assertThat(strict.decide(identified(0.9, PIECE), List.of(match(1, 0.9), match(2, 0.65))).reasonCode()).isEqualTo("OPEN_AUCTION");
     }
 
     @Test
