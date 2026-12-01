@@ -41,6 +41,7 @@ class ListsAndLimitsIntegrationTest extends PieceIntegrationSupport {
         long note = body(send(owner, post("/api/v1/posts"),
                 "{\"communityId\":" + community + ",\"title\":\"Nota\",\"content\":\"Texto de la nota\"}")
                 .andExpect(status().isCreated())).get("id").asLong();
+        send(other, post("/api/v1/communities/" + community + "/join"), "{}").andExpect(status().is2xxSuccessful());
         long first = comment(note, "Primero");
         comment(note, "Segundo");
         assertThat(commentCount(note)).isEqualTo(2);

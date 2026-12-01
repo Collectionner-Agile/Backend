@@ -21,11 +21,14 @@ public class CreatePostUseCase {
     private final PostRepositoryPort postRepository;
     private final CommunityRepositoryPort communityRepository;
     private final UserRepositoryPort userRepository;
+    private final CommunityWriteAccess writeAccess;
 
     public CreatePostUseCase(
             PostRepositoryPort postRepository,
             CommunityRepositoryPort communityRepository,
-            UserRepositoryPort userRepository) {
+            UserRepositoryPort userRepository,
+            CommunityWriteAccess writeAccess) {
+        this.writeAccess = writeAccess;
         this.postRepository = postRepository;
         this.communityRepository = communityRepository;
         this.userRepository = userRepository;
@@ -37,6 +40,7 @@ public class CreatePostUseCase {
 
         Community community = communityRepository.findById(request.communityId())
                 .orElseThrow(() -> new EntityNotFoundException("Comunidad", request.communityId()));
+        writeAccess.requireMember(community.getId(), currentUserId);
 
         Post newPost = Post.createNew(
                 community.getId(),

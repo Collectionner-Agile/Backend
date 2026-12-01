@@ -4,6 +4,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pe.collectioneer.identity.domain.model.UserAccount;
 import pe.collectioneer.identity.domain.repository.UserRepositoryPort;
+import pe.collectioneer.shared.domain.EntityNotFoundException;
 import pe.collectioneer.shared.infrastructure.security.SecurityUtils;
 import pe.collectioneer.social.application.dto.CommentResponse;
 import pe.collectioneer.social.application.dto.CreateCommentRequest;
@@ -20,11 +21,14 @@ public class AddCommentUseCase {
     private final CommentRepositoryPort commentRepository;
     private final PostRepositoryPort postRepository;
     private final UserRepositoryPort userRepository;
+    private final CommunityWriteAccess writeAccess;
 
     public AddCommentUseCase(
             CommentRepositoryPort commentRepository,
             PostRepositoryPort postRepository,
-            UserRepositoryPort userRepository) {
+            UserRepositoryPort userRepository,
+            CommunityWriteAccess writeAccess) {
+        this.writeAccess = writeAccess;
         this.commentRepository = commentRepository;
         this.postRepository = postRepository;
         this.userRepository = userRepository;
@@ -34,10 +38,17 @@ public class AddCommentUseCase {
     public CommentResponse execute(String targetType, Long targetId, CreateCommentRequest request) {
         Long currentUserId = SecurityUtils.getRequiredCurrentUserId();
 
+        boolean onNote = "POST".equalsIgnoreCase(targetType);
+        if (onNote) {
+            Post note = postRepository.findById(targetId)
+                    .orElseThrow(() -> new EntityNotFoundException("Publicación", targetId));
+            writeAccess.requireMember(note.getCommunityId(), currentUserId);
+        }
+
         Comment newComment = Comment.create(currentUserId, targetType, targetId, request.body());
         Comment saved = commentRepository.save(newComment);
 
-        if ("POST".equalsIgnoreCase(targetType)) {
+        if (onNote) {
             postRepository.addToCommentCount(targetId, 1);
         }
 
