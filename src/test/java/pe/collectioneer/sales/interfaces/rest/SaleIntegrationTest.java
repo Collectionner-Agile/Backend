@@ -305,6 +305,54 @@ class SaleIntegrationTest {
         assertThat(collectible(piece).get("isLinkedToProcess").asBoolean()).isFalse();
     }
 
+    @Test
+    @DisplayName("When the buyer deletes their account, the seller is told the reservation fell through")
+    void buyerAccountDeletionTellsTheSeller() throws Exception {
+        long piece = piece("Game Boy Light");
+        long sale = sale(piece);
+        act(buyer, sale, "purchase").andExpect(status().isOk());
+
+        deleteAccount(buyer);
+
+        JsonNode latest = notifications(seller).get(0);
+        assertThat(latest.get("type").asText()).isEqualTo("SALE_CANCELLED");
+        assertThat(latest.get("body").asText()).contains("eliminó su cuenta", "vuelve a estar disponible");
+    }
+
+    @Test
+    @DisplayName("When the seller deletes their account, the buyer is told the purchase was called off")
+    void sellerAccountDeletionTellsTheBuyer() throws Exception {
+        long piece = piece("Minidisc MZ-R30");
+        long sale = sale(piece);
+        act(buyer, sale, "purchase").andExpect(status().isOk());
+
+        deleteAccount(seller);
+
+        JsonNode latest = notifications(buyer).get(0);
+        assertThat(latest.get("type").asText()).isEqualTo("SALE_CANCELLED");
+        assertThat(latest.get("title").asText()).contains("Minidisc MZ-R30");
+        assertThat(latest.get("body").asText()).contains("Quien vende eliminó su cuenta");
+    }
+
+    @Test
+    @DisplayName("Deleting an account with a listing nobody reserved tells nobody")
+    void accountDeletionWithAnUnreservedListingTellsNobody() throws Exception {
+        sale(piece("Discman D-50"));
+
+        deleteAccount(seller);
+
+        assertThat(notifications(buyer)).isEmpty();
+        assertThat(notifications(other)).isEmpty();
+    }
+
+    private void deleteAccount(String bearer) throws Exception {
+        mockMvc.perform(post("/api/v1/auth/delete-account")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + bearer)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"currentPassword\":\"Password123!\"}"))
+                .andExpect(status().is2xxSuccessful());
+    }
+
     private long insertPiece() {
         try {
             return piece("Pieza directa " + System.nanoTime());

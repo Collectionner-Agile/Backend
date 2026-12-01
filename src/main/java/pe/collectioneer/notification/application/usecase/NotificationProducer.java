@@ -150,6 +150,15 @@ public class NotificationProducer {
                 addIfPresent(out, other, "SALE_CANCELLED", "Se anuló la compra de «" + piece + "»",
                         "La otra parte anuló la operación antes de confirmar la entrega.", event.saleId());
             }
+            case ACCOUNT_CLOSED -> {
+                boolean sellerLeft = event.actorId().equals(event.sellerId());
+                addIfPresent(out, sellerLeft ? event.buyerId() : event.sellerId(), "SALE_CANCELLED",
+                        "Se anuló la compra de «" + piece + "»",
+                        sellerLeft
+                                ? "Quien vende eliminó su cuenta, así que la operación se anuló."
+                                : "Quien la reservó eliminó su cuenta. La pieza vuelve a estar disponible.",
+                        event.saleId());
+            }
         }
         return out;
     }
