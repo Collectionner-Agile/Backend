@@ -34,6 +34,8 @@ public final class CatalogMatcher {
     /** Share of the text score that comes from name coverage vs. coverage of what was read. */
     private static final double NAME = 0.6;
     private static final double QUERY = 0.3;
+    /** Share of each name that the other side must back before a piece can be named. Not calibrated. */
+    private static final double NAME_AGREEMENT = 0.7;
     private static final Set<String> STOP_WORDS = Set.of(
             "the", "and", "for", "with", "of", "an", "in", "on", "edition", "version",
             "el", "la", "los", "las", "de", "del", "con", "en", "un", "una", "por", "para", "edicion");
@@ -146,16 +148,39 @@ public final class CatalogMatcher {
         Set<String> category = tokens(candidate.category());
         double text = 0;
         if (!query.isEmpty()) {
-            Set<String> document = new HashSet<>(name);
-            document.addAll(tokens(candidate.description()));
-            document.addAll(category);
             double nameCoverage = (double) intersection(query, name) / name.size();
-            double queryCoverage = (double) intersection(query, document) / query.size();
+            double queryCoverage = (double) intersection(query, document(candidate)) / query.size();
             text = NAME * nameCoverage + QUERY * queryCoverage;
         }
         boolean sameSlug = categorySlug != null && categorySlug.equals(candidate.categorySlug());
         double categoryHit = sameSlug || (!categoryQuery.isEmpty() && intersection(categoryQuery, category) > 0) ? 1 : 0;
         return new Parts(text, categoryHit, visual);
+    }
+
+    /**
+     * Whether the scan and the record name the same thing, checked both ways. The score cannot tell:
+     * two pieces of one franchise share most words, and the few that differ barely lower it.
+     * <ul>
+     * <li>The record (name, description, category) backs the product name the model gave. This fails
+     * when the photo shows something the record never mentions, such as another edition.</li>
+     * <li>What the model read, in any field, backs the record's name. This fails when the record is
+     * more specific than the photo shows, such as a special edition of a plain controller.</li>
+     * </ul>
+     */
+    public static boolean namesAgree(VisualIdentification identification, CatalogCandidate candidate) {
+        return backed(tokens(identification.productName()), document(candidate))
+                && backed(tokens(candidate.name()), queryTokens(identification));
+    }
+
+    private static boolean backed(Set<String> words, Set<String> evidence) {
+        return !words.isEmpty() && (double) intersection(words, evidence) / words.size() >= NAME_AGREEMENT;
+    }
+
+    private static Set<String> document(CatalogCandidate candidate) {
+        Set<String> document = new HashSet<>(tokens(candidate.name()));
+        document.addAll(tokens(candidate.description()));
+        document.addAll(tokens(candidate.category()));
+        return document;
     }
 
     public static Set<String> queryTokens(VisualIdentification identification) {

@@ -8,6 +8,8 @@ import pe.collectioneer.recognition.domain.model.CatalogMatch;
 import pe.collectioneer.recognition.domain.model.MatchSignals;
 import pe.collectioneer.recognition.domain.model.MatchWeights;
 import pe.collectioneer.recognition.domain.model.ProductAttribute;
+import pe.collectioneer.recognition.domain.model.VisualIdentification;
+import pe.collectioneer.recognition.domain.service.CatalogMatcher;
 
 import java.math.BigDecimal;
 import java.util.LinkedHashMap;
@@ -100,7 +102,8 @@ public record RecognitionResponse(
     /**
      * A ranked record before the minimum score is applied, with the parts of its score so
      * ml/tune_hybrid.py can try other weights offline: {@code visual} (null when visual search did
-     * not run), {@code lexical} and {@code category} (see MatchSignals).
+     * not run), {@code lexical} and {@code category} (see MatchSignals). {@code namesAgree} is the
+     * other condition to name a piece (CatalogMatcher.namesAgree), which no threshold changes.
      */
     public record Candidate(
             @JsonProperty("collectible_id") Long collectibleId,
@@ -109,15 +112,17 @@ public record RecognitionResponse(
             double score,
             @JsonInclude(JsonInclude.Include.NON_NULL) Double visual,
             @JsonInclude(JsonInclude.Include.NON_NULL) Double lexical,
-            @JsonInclude(JsonInclude.Include.NON_NULL) Double category
+            @JsonInclude(JsonInclude.Include.NON_NULL) Double category,
+            @JsonProperty("names_agree") boolean namesAgree
     ) {
-        public static Candidate from(CatalogMatch match) {
+        public static Candidate from(CatalogMatch match, VisualIdentification identification) {
             MatchSignals signals = match.signals();
             return new Candidate(match.candidate().collectibleId(), match.candidate().name(),
                     match.candidate().categorySlug(), match.score(),
                     signals == null ? null : signals.visual(),
                     signals == null ? null : signals.lexical(),
-                    signals == null ? null : signals.category());
+                    signals == null ? null : signals.category(),
+                    CatalogMatcher.namesAgree(identification, match.candidate()));
         }
     }
 

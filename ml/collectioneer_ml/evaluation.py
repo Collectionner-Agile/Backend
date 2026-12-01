@@ -132,7 +132,8 @@ def decide(record: dict, t: Thresholds) -> int | None:
         return None
     best = listed[0]
     ambiguous = len(listed) > 1 and best["score"] - listed[1]["score"] < t.min_margin
-    if best["score"] < t.strong_match or ambiguous:
+    # No threshold changes this one. Runs made before the rule existed do not report it.
+    if best["score"] < t.strong_match or ambiguous or not best.get("names_agree", True):
         return None
     return best["collectible_id"]
 

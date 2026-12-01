@@ -51,7 +51,10 @@ public final class CommercialRules {
         }
         CatalogMatch best = matches.get(0);
         boolean ambiguous = matches.size() > 1 && best.score() - matches.get(1).score() < thresholds.minMargin();
-        if (best.score() < thresholds.strongMatch() || ambiguous) {
+        // A high score is not enough: pieces that only share a franchise or a maker also reach it.
+        boolean weak = best.score() < thresholds.strongMatch()
+                || !CatalogMatcher.namesAgree(identification, best.candidate());
+        if (weak || ambiguous) {
             return new CommercialDecision(PurchaseStatus.REQUIRES_VERIFICATION, SuggestedAction.REVIEW_MATCHES,
                     ambiguous ? "AMBIGUOUS_MATCH" : "WEAK_MATCH");
         }
