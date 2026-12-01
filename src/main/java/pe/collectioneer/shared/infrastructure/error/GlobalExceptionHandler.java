@@ -3,6 +3,7 @@ package pe.collectioneer.shared.infrastructure.error;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -71,6 +72,19 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
     public ResponseEntity<ProblemDetail> handleConcurrentModification(ObjectOptimisticLockingFailureException ex, WebRequest request) {
         log.warn("Concurrent modification rejected: {}", ex.getPersistentClassName());
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
+                "El recurso cambió mientras se procesaba la solicitud. Actualiza los datos e inténtalo nuevamente.");
+        problem.setTitle("Concurrent Modification");
+        problem.setType(URI.create("https://collectioneer.art/errors/conflict"));
+        enrichProblemDetail(problem, "CONCURRENT_MODIFICATION", request);
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(problem);
+    }
+
+    /** The database gave up on one of two operations that were waiting for each other. */
+    @ExceptionHandler({PessimisticLockingFailureException.class, jakarta.persistence.PessimisticLockException.class,
+            org.hibernate.exception.LockAcquisitionException.class})
+    public ResponseEntity<ProblemDetail> handleLockFailure(Exception ex, WebRequest request) {
+        log.warn("Lock failure: {}", ex.getClass().getSimpleName());
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
                 "El recurso cambió mientras se procesaba la solicitud. Actualiza los datos e inténtalo nuevamente.");
         problem.setTitle("Concurrent Modification");

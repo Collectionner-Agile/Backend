@@ -37,11 +37,15 @@ class CreateCollectibleUseCaseTest {
     @Mock
     private RecognitionAnalysisRepositoryPort recognitionAnalyses;
 
+    @Mock
+    private pe.collectioneer.recognition.domain.repository.ConditionAssessmentRepositoryPort conditionAssessments;
+
     private CreateCollectibleUseCase createCollectibleUseCase;
 
     @BeforeEach
     void setUp() {
-        createCollectibleUseCase = new CreateCollectibleUseCase(collectibleRepository, userRepository, recognitionAnalyses);
+        createCollectibleUseCase = new CreateCollectibleUseCase(collectibleRepository, userRepository, recognitionAnalyses,
+                conditionAssessments);
 
         UserPrincipal principal = new UserPrincipal(15L, "art_curator", "curator@example.com", "pass", "ROLE_USER");
         UsernamePasswordAuthenticationToken auth = new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities());

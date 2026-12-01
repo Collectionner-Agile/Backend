@@ -127,6 +127,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET,
                                 "/user/*",
                                 "/api/v1/users/*",
+                                "/api/v1/users/*/reputation",
                                 "/collectibles/**",
                                 "/api/v1/collectibles/**",
                                 "/media/**",

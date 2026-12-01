@@ -44,7 +44,7 @@ public class GeminiVisionAdapter implements VisionModelPort {
     private static final long RETRY_DELAY_MS = 1000;
     private static final long DEFAULT_TIMEOUT_SECONDS = 25;
     /** The app gives up on a scan after 60 s: no try is started that could end later than this. */
-    private static final Duration RETRY_BUDGET = Duration.ofSeconds(52);
+    static final Duration RETRY_BUDGET = Duration.ofSeconds(52);
 
     private final RestClient restClient;
     private final ObjectMapper objectMapper;
@@ -156,7 +156,8 @@ public class GeminiVisionAdapter implements VisionModelPort {
                 parsed.modelVersion(), version, input, output);
     }
 
-    private JsonNode callWithRetry(Map<String, Object> body) {
+    /** One generateContent call, retried as above. Also used by {@link GeminiConditionAdapter}. */
+    JsonNode callWithRetry(Map<String, Object> body) {
         long start = System.nanoTime();
         for (int attempt = 1; ; attempt++) {
             try {

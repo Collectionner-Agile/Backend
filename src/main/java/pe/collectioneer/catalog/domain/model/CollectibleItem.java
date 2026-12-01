@@ -23,6 +23,8 @@ public class CollectibleItem {
     private boolean isLinkedToProcess;
     private Long activeAuctionId;
     private Long activeSaleId;
+    private Long activeExchangeId;
+    private AiCondition aiCondition;
     private RatingStats ratingStats;
     private List<String> completeness;
     private List<MediaAsset> mediaAssets;
@@ -108,7 +110,7 @@ public class CollectibleItem {
 
     public void linkToAuction(Long auctionId) {
         if (this.isLinkedToProcess) {
-            throw new BusinessRuleValidationException("La pieza ya se encuentra vinculada a un proceso de subasta o venta activa.", "ALREADY_IN_PROCESS");
+            throw new BusinessRuleValidationException("La pieza ya se encuentra vinculada a una subasta, venta o intercambio en curso.", "ALREADY_IN_PROCESS");
         }
         this.isLinkedToProcess = true;
         this.activeAuctionId = auctionId;
@@ -124,7 +126,7 @@ public class CollectibleItem {
     /** Blocks the piece for a fixed-price sale; like an auction, only one process at a time. */
     public void linkToSale(Long saleId) {
         if (this.isLinkedToProcess) {
-            throw new BusinessRuleValidationException("La pieza ya se encuentra vinculada a un proceso de subasta o venta activa.", "ALREADY_IN_PROCESS");
+            throw new BusinessRuleValidationException("La pieza ya se encuentra vinculada a una subasta, venta o intercambio en curso.", "ALREADY_IN_PROCESS");
         }
         this.isLinkedToProcess = true;
         this.activeSaleId = saleId;
@@ -139,7 +141,25 @@ public class CollectibleItem {
         this.updatedAt = Instant.now();
     }
 
-    /** A completed sale hands the piece to its buyer. */
+    /** Commits the piece to the pending exchange that offers it; like a sale, only one process at a time. */
+    public void linkToExchange(Long exchangeId) {
+        if (this.isLinkedToProcess) {
+            throw new BusinessRuleValidationException("La pieza ya se encuentra vinculada a una subasta, venta o intercambio en curso.", "ALREADY_IN_PROCESS");
+        }
+        this.isLinkedToProcess = true;
+        this.activeExchangeId = exchangeId;
+        this.updatedAt = Instant.now();
+    }
+
+    /** Frees the piece when its exchange ends; does nothing if the piece is tied to another process. */
+    public void unlinkFromExchange(Long exchangeId) {
+        if (exchangeId == null || !exchangeId.equals(this.activeExchangeId)) return;
+        this.isLinkedToProcess = false;
+        this.activeExchangeId = null;
+        this.updatedAt = Instant.now();
+    }
+
+    /** A completed sale or an accepted exchange hands the piece to its new owner. */
     public void transferTo(Long newOwnerId) {
         if (newOwnerId == null) {
             throw new BusinessRuleValidationException("La pieza necesita un nuevo propietario.", "INVALID_OWNER");
@@ -151,6 +171,19 @@ public class CollectibleItem {
     /** Used when rebuilding a stored piece. */
     public void restoreActiveSaleId(Long activeSaleId) {
         this.activeSaleId = activeSaleId;
+    }
+
+    /** Used when rebuilding a stored piece. */
+    public void restoreActiveExchangeId(Long activeExchangeId) {
+        this.activeExchangeId = activeExchangeId;
+    }
+
+    /** The AI condition score the piece is published with, or the stored one. Nothing replaces it. */
+    public void attachAiCondition(AiCondition condition) {
+        if (this.aiCondition != null) {
+            throw new IllegalStateException("The AI condition score of a piece never changes");
+        }
+        this.aiCondition = condition;
     }
 
     public void updateDetails(String name, String description, BigDecimal value, String category, Integer eraYear, String primaryImageUrl) {
@@ -204,6 +237,8 @@ public class CollectibleItem {
     public boolean isLinkedToProcess() { return isLinkedToProcess; }
     public Long getActiveAuctionId() { return activeAuctionId; }
     public Long getActiveSaleId() { return activeSaleId; }
+    public Long getActiveExchangeId() { return activeExchangeId; }
+    public AiCondition getAiCondition() { return aiCondition; }
     public RatingStats getRatingStats() { return ratingStats; }
     public List<String> getCompleteness() { return Collections.unmodifiableList(completeness); }
     public List<MediaAsset> getMediaAssets() { return Collections.unmodifiableList(mediaAssets); }

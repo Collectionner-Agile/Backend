@@ -55,6 +55,17 @@ public class CollectibleJpaEntity {
     @Column(name = "active_sale_id")
     private Long activeSaleId;
 
+    // V21: the pending exchange that offers this piece, if any.
+    @Column(name = "active_exchange_id")
+    private Long activeExchangeId;
+
+    // V23: the AI condition score the piece was published with. Written once, never updated.
+    @Column(name = "ai_condition_score", updatable = false)
+    private Integer aiConditionScore;
+
+    @Column(name = "ai_condition_assessed_at", updatable = false)
+    private Instant aiConditionAssessedAt;
+
     @Column(name = "rating", nullable = false, precision = 3, scale = 2)
     private BigDecimal rating;
 
@@ -150,6 +161,14 @@ public class CollectibleJpaEntity {
     public void setActiveAuctionId(Long activeAuctionId) { this.activeAuctionId = activeAuctionId; }
     public Long getActiveSaleId() { return activeSaleId; }
     public void setActiveSaleId(Long activeSaleId) { this.activeSaleId = activeSaleId; }
+    public Long getActiveExchangeId() { return activeExchangeId; }
+    public void setActiveExchangeId(Long activeExchangeId) { this.activeExchangeId = activeExchangeId; }
+    public Integer getAiConditionScore() { return aiConditionScore; }
+    public Instant getAiConditionAssessedAt() { return aiConditionAssessedAt; }
+    public void setAiCondition(Integer score, Instant assessedAt) {
+        this.aiConditionScore = score;
+        this.aiConditionAssessedAt = assessedAt;
+    }
     public BigDecimal getRating() { return rating; }
     public void setRating(BigDecimal rating) { this.rating = rating; }
     public int getReviewCount() { return reviewCount; }

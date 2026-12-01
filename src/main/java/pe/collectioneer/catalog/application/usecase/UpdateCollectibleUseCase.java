@@ -40,7 +40,7 @@ public class UpdateCollectibleUseCase {
         // Business rule: what bidders and buyers are looking at must not change under them
         if (item.isLinkedToProcess() || item.getActiveAuctionId() != null || item.getActiveSaleId() != null) {
             throw new BusinessRuleValidationException(
-                    "No se puede editar una pieza vinculada a una subasta o venta.",
+                    "No se puede editar una pieza vinculada a una subasta, venta o intercambio.",
                     "CANNOT_EDIT_PIECE_IN_PROCESS"
             );
         }

@@ -16,9 +16,11 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
+import pe.collectioneer.recognition.application.dto.ConditionAssessmentResponse;
 import pe.collectioneer.recognition.application.dto.RecognitionFeedbackRequest;
 import pe.collectioneer.recognition.application.dto.RecognitionHistoryResponse;
 import pe.collectioneer.recognition.application.dto.RecognitionResponse;
+import pe.collectioneer.recognition.application.usecase.AssessConditionUseCase;
 import pe.collectioneer.recognition.application.usecase.DeleteTrainingDataUseCase;
 import pe.collectioneer.recognition.application.usecase.GetRecognitionHistoryUseCase;
 import pe.collectioneer.recognition.application.usecase.RecognizeProductUseCase;
@@ -29,6 +31,7 @@ import pe.collectioneer.shared.domain.UnsupportedContentException;
 import pe.collectioneer.shared.infrastructure.security.SecurityUtils;
 
 import java.io.IOException;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
@@ -41,16 +44,19 @@ public class RecognitionController {
     private final SubmitRecognitionFeedbackUseCase submitFeedbackUseCase;
     private final GetRecognitionHistoryUseCase historyUseCase;
     private final DeleteTrainingDataUseCase deleteTrainingDataUseCase;
+    private final AssessConditionUseCase assessConditionUseCase;
 
     public RecognitionController(
             RecognizeProductUseCase recognizeProductUseCase,
             SubmitRecognitionFeedbackUseCase submitFeedbackUseCase,
             GetRecognitionHistoryUseCase historyUseCase,
-            DeleteTrainingDataUseCase deleteTrainingDataUseCase) {
+            DeleteTrainingDataUseCase deleteTrainingDataUseCase,
+            AssessConditionUseCase assessConditionUseCase) {
         this.recognizeProductUseCase = recognizeProductUseCase;
         this.submitFeedbackUseCase = submitFeedbackUseCase;
         this.historyUseCase = historyUseCase;
         this.deleteTrainingDataUseCase = deleteTrainingDataUseCase;
+        this.assessConditionUseCase = assessConditionUseCase;
     }
 
     @GetMapping("/status")
@@ -75,12 +81,7 @@ public class RecognitionController {
         if (idempotencyKey != null && !idempotencyKey.matches("[A-Za-z0-9_-]{8,64}")) {
             throw new BusinessRuleValidationException("Idempotency-Key no válida.", "INVALID_IDEMPOTENCY_KEY");
         }
-        byte[] bytes;
-        try {
-            bytes = image.getBytes();
-        } catch (IOException ex) {
-            throw new UnsupportedContentException("No se pudo leer la imagen enviada.", "IMAGE_UNREADABLE", false);
-        }
+        byte[] bytes = bytesOf(image);
         boolean admin = SecurityUtils.isCurrentUserAdmin();
         RecognizeProductUseCase.EvaluationOptions options = admin
                 ? new RecognizeProductUseCase.EvaluationOptions(promptVersion, diagnostics)
@@ -88,6 +89,25 @@ public class RecognitionController {
         RecognitionResponse response = recognizeProductUseCase.execute(
                 SecurityUtils.getRequiredCurrentUserId(), bytes, idempotencyKey, locale, trainingConsent, options);
         return ResponseEntity.ok().header("Cache-Control", "no-store").body(response);
+    }
+
+    @PostMapping(value = "/condition", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Valorizar el estado de una pieza con cinco fotos, antes de publicarla (Autenticado, opcional)")
+    public ResponseEntity<ConditionAssessmentResponse> condition(
+            // Not required here, so that no photo at all gets the same answer as the wrong number.
+            @RequestPart(value = "images", required = false) List<MultipartFile> images,
+            Locale locale) {
+        List<byte[]> photos = images == null ? List.of() : images.stream().map(RecognitionController::bytesOf).toList();
+        return ResponseEntity.ok().header("Cache-Control", "no-store")
+                .body(assessConditionUseCase.execute(SecurityUtils.getRequiredCurrentUserId(), photos, locale));
+    }
+
+    private static byte[] bytesOf(MultipartFile image) {
+        try {
+            return image.getBytes();
+        } catch (IOException ex) {
+            throw new UnsupportedContentException("No se pudo leer la imagen enviada.", "IMAGE_UNREADABLE", false);
+        }
     }
 
     @PostMapping("/{analysisId}/feedback")
