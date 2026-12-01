@@ -25,6 +25,8 @@ public record SaleChanged(
         /** Both confirmed; the piece changed hands. */
         COMPLETED,
         /** A reservation was called off (an active listing withdrawn tells nobody). */
-        CANCELLED
+        CANCELLED,
+        /** A reservation was called off because {@code actorId} deleted their account. */
+        ACCOUNT_CLOSED
     }
 }
