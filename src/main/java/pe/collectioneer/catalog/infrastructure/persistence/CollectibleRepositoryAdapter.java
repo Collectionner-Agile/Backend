@@ -13,6 +13,7 @@ import pe.collectioneer.catalog.domain.model.RatingStats;
 import pe.collectioneer.catalog.domain.repository.CategoryRepositoryPort;
 import pe.collectioneer.catalog.domain.repository.CollectibleRepositoryPort;
 import pe.collectioneer.shared.domain.ConditionGrade;
+import pe.collectioneer.shared.domain.PriceEstimate;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -210,7 +211,10 @@ public class CollectibleRepositoryAdapter implements CollectibleRepositoryPort {
         entity.setActiveSaleId(domain.getActiveSaleId());
         entity.setActiveExchangeId(domain.getActiveExchangeId());
         AiCondition condition = domain.getAiCondition();
-        if (condition != null) entity.setAiCondition(condition.grade().score(), condition.assessedAt());
+        if (condition != null) {
+            entity.setAiCondition(condition.grade().score(), condition.assessedAt());
+            if (condition.price() != null) entity.setAiPrice(condition.price().min(), condition.price().max());
+        }
         return entity;
     }
 
@@ -282,7 +286,8 @@ public class CollectibleRepositoryAdapter implements CollectibleRepositoryPort {
         item.restoreActiveExchangeId(entity.getActiveExchangeId());
         if (entity.getAiConditionScore() != null) {
             item.attachAiCondition(new AiCondition(
-                    ConditionGrade.of(entity.getAiConditionScore()), entity.getAiConditionAssessedAt()));
+                    ConditionGrade.of(entity.getAiConditionScore()), entity.getAiConditionAssessedAt(),
+                    PriceEstimate.stored(entity.getAiPriceMin(), entity.getAiPriceMax())));
         }
         return item;
     }

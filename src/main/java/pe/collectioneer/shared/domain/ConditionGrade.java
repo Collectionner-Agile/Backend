@@ -5,7 +5,8 @@ import java.util.Optional;
 
 /**
  * The closed scale of the AI condition score (HU11): these five values and no other. It says how
- * well kept a piece looks in its photos; it does not authenticate, certify or price it.
+ * well kept a piece looks in its photos; it does not authenticate or certify it. The reference
+ * price that may come with it is a separate {@link PriceEstimate}.
  */
 public enum ConditionGrade {
     EXCELLENT(10, "Excelente"),
