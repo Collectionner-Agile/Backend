@@ -8,6 +8,7 @@ import java.util.regex.Pattern;
 
 public class UserAccount {
 
+    private static final String DELETED_EMAIL_DOMAIN = "@eliminada.invalid";
     private static final Pattern EMAIL_PATTERN = Pattern.compile("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+$");
     private static final Pattern USERNAME_PATTERN = Pattern.compile("^[a-zA-Z0-9_]{3,30}$");
 
@@ -101,7 +102,7 @@ public class UserAccount {
      */
     public void anonymize() {
         this.username = "cuenta_eliminada_" + UUID.randomUUID().toString().replace("-", "").substring(0, 8);
-        this.email = username + "@eliminada.invalid";
+        this.email = username + DELETED_EMAIL_DOMAIN;
         this.passwordHash = null;
         this.name = "Cuenta eliminada";
         this.avatarUrl = null;
@@ -110,6 +111,11 @@ public class UserAccount {
         this.role = UserRole.ROLE_USER;
         this.sessionVersion++;
         this.updatedAt = Instant.now();
+    }
+
+    /** True for what is left of an account after {@link #anonymize()}: nobody is behind it. */
+    public boolean isDeleted() {
+        return passwordHash == null && email.endsWith(DELETED_EMAIL_DOMAIN);
     }
 
     /** New profile picture address (object storage URL or inline data URI), set by the upload use case. */

@@ -7,8 +7,10 @@ import java.time.Instant;
  *
  * @param type       OUTBID, NEW_BID, WATCHED_BID, AUCTION_WON, AUCTION_LOST, AUCTION_SOLD,
  *                   AUCTION_UNSOLD, AUCTION_ENDED, SALE_PURCHASED, SALE_DELIVERED, SALE_RECEIVED,
- *                   SALE_COMPLETED or SALE_CANCELLED
- * @param targetType what it opens: "auction", "collectible" or "sale" (null: nothing)
+ *                   SALE_COMPLETED, SALE_CANCELLED, EXCHANGE_PROPOSED, EXCHANGE_ACCEPTED,
+ *                   EXCHANGE_REJECTED, EXCHANGE_CANCELLED or RATING_RECEIVED
+ * @param targetType what it opens: "auction", "collectible", "sale", "exchange" or "profile" (a
+ *                   user's, with the user id; null: nothing)
  */
 public record Notification(
         Long id,

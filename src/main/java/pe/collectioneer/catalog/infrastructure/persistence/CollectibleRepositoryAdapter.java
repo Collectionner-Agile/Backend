@@ -5,12 +5,14 @@ import jakarta.persistence.LockModeType;
 import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.Query;
 import org.springframework.stereotype.Component;
+import pe.collectioneer.catalog.domain.model.AiCondition;
 import pe.collectioneer.catalog.domain.model.Category;
 import pe.collectioneer.catalog.domain.model.CollectibleItem;
 import pe.collectioneer.catalog.domain.model.MediaAsset;
 import pe.collectioneer.catalog.domain.model.RatingStats;
 import pe.collectioneer.catalog.domain.repository.CategoryRepositoryPort;
 import pe.collectioneer.catalog.domain.repository.CollectibleRepositoryPort;
+import pe.collectioneer.shared.domain.ConditionGrade;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -206,6 +208,9 @@ public class CollectibleRepositoryAdapter implements CollectibleRepositoryPort {
     private CollectibleJpaEntity toEntity(CollectibleItem domain) {
         CollectibleJpaEntity entity = newEntity(domain);
         entity.setActiveSaleId(domain.getActiveSaleId());
+        entity.setActiveExchangeId(domain.getActiveExchangeId());
+        AiCondition condition = domain.getAiCondition();
+        if (condition != null) entity.setAiCondition(condition.grade().score(), condition.assessedAt());
         return entity;
     }
 
@@ -274,6 +279,11 @@ public class CollectibleRepositoryAdapter implements CollectibleRepositoryPort {
                 entity.getUpdatedAt()
         );
         item.restoreActiveSaleId(entity.getActiveSaleId());
+        item.restoreActiveExchangeId(entity.getActiveExchangeId());
+        if (entity.getAiConditionScore() != null) {
+            item.attachAiCondition(new AiCondition(
+                    ConditionGrade.of(entity.getAiConditionScore()), entity.getAiConditionAssessedAt()));
+        }
         return item;
     }
 }

@@ -26,10 +26,14 @@ public record CreateCollectibleRequest(
         String primaryImageUrl,
 
         // Scan that proposed this piece (mobile). Linked only when it is the author's own analysis.
-        String recognitionAnalysisId
+        String recognitionAnalysisId,
+
+        // HU11: the author's own, unused condition assessment. Its score is copied from the server's
+        // record: no request carries a score.
+        String conditionAssessmentId
 ) {
     public CreateCollectibleRequest(Long communityId, String name, String description, Long userId, BigDecimal value,
                                     String category, Integer eraYear, String primaryImageUrl) {
-        this(communityId, name, description, userId, value, category, eraYear, primaryImageUrl, null);
+        this(communityId, name, description, userId, value, category, eraYear, primaryImageUrl, null, null);
     }
 }

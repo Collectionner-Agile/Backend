@@ -1,5 +1,6 @@
 package pe.collectioneer.catalog.application.dto;
 
+import pe.collectioneer.catalog.domain.model.AiCondition;
 import pe.collectioneer.catalog.domain.model.CollectibleItem;
 
 import java.math.BigDecimal;
@@ -25,8 +26,17 @@ public record CollectibleResponse(
         Double conditionEstimated,
         List<String> completeness,
         List<MediaAssetResponse> media,
-        String primaryImageUrl
+        String primaryImageUrl,
+        // HU11: null means "No valorizado por IA".
+        AiConditionResponse aiCondition
 ) {
+    public record AiConditionResponse(int score, String label, String assessedAt) {
+        static AiConditionResponse fromDomain(AiCondition condition) {
+            return condition == null ? null : new AiConditionResponse(
+                    condition.grade().score(), condition.grade().label(), condition.assessedAt().toString());
+        }
+    }
+
     public static CollectibleResponse fromDomain(CollectibleItem item, String ownerName) {
         List<MediaAssetResponse> mediaList = item.getMediaAssets().stream()
                 .map(MediaAssetResponse::fromDomain)
@@ -42,7 +52,7 @@ public record CollectibleResponse(
                 item.isLinkedToProcess(),
                 item.getActiveAuctionId(),
                 item.getActiveSaleId(),
-                null,
+                item.getActiveExchangeId(),
                 item.getRatingStats().averageRating(),
                 item.getRatingStats().totalReviews(),
                 item.getCreatedAt() != null ? item.getCreatedAt().toString() : null,
@@ -52,7 +62,8 @@ public record CollectibleResponse(
                 item.getConditionEstimated(),
                 item.getCompleteness(),
                 mediaList,
-                item.getPrimaryImageUrl()
+                item.getPrimaryImageUrl(),
+                AiConditionResponse.fromDomain(item.getAiCondition())
         );
     }
 }

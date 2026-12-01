@@ -13,6 +13,8 @@ import pe.collectioneer.notification.domain.model.Notification;
 import pe.collectioneer.notification.domain.repository.NotificationRepositoryPort;
 import pe.collectioneer.shared.domain.AuctionClosed;
 import pe.collectioneer.shared.domain.BidPlaced;
+import pe.collectioneer.shared.domain.ExchangeChanged;
+import pe.collectioneer.shared.domain.RatingReceived;
 import pe.collectioneer.shared.domain.SaleChanged;
 import pe.collectioneer.social.domain.repository.UserListRepositoryPort;
 
@@ -46,6 +48,8 @@ public class NotificationProducer {
     private static final Logger log = LoggerFactory.getLogger(NotificationProducer.class);
     private static final String AUCTION = "auction";
     private static final String SALE = "sale";
+    private static final String EXCHANGE = "exchange";
+    private static final String PROFILE = "profile";
     /** Batches waiting to be written; beyond this (database unreachable) they are dropped and logged. */
     private static final int QUEUE_CAPACITY = 1_000;
     private static final Duration SHUTDOWN_WAIT = Duration.ofSeconds(10);
@@ -123,6 +127,56 @@ public class NotificationProducer {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onSaleChanged(SaleChanged event) {
         enqueue("Sale", SALE, event.saleId(), () -> forSale(event));
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void onExchangeChanged(ExchangeChanged event) {
+        enqueue("Exchange", EXCHANGE, event.exchangeId(), () -> forExchange(event));
+    }
+
+    /** Tells the side of the exchange that did not cause the change. */
+    List<Notification> forExchange(ExchangeChanged event) {
+        String offered = event.offeredName();
+        String requested = event.requestedName();
+        return List.of(switch (event.kind()) {
+            case PROPOSED -> exchangeNotice(event, event.recipientId(), "EXCHANGE_PROPOSED",
+                    "Te proponen un intercambio por «" + requested + "»",
+                    handle(event.proposerId()) + " ofrece «" + offered + "». Acepta o rechaza la propuesta.");
+            case ACCEPTED -> exchangeNotice(event, event.proposerId(), "EXCHANGE_ACCEPTED",
+                    "Aceptaron tu intercambio: «" + requested + "»",
+                    handle(event.recipientId()) + " aceptó. «" + requested + "» pasó a tu colección y «"
+                            + offered + "» a la suya. Coordinen la entrega.");
+            case REJECTED -> exchangeNotice(event, event.proposerId(), "EXCHANGE_REJECTED",
+                    "Rechazaron tu intercambio por «" + requested + "»",
+                    handle(event.recipientId()) + " rechazó la propuesta. «" + offered + "» vuelve a estar disponible.");
+            case WITHDRAWN -> exchangeNotice(event, event.recipientId(), "EXCHANGE_CANCELLED",
+                    "Se canceló un intercambio por «" + requested + "»",
+                    handle(event.proposerId()) + " retiró su propuesta.");
+            case PIECE_UNAVAILABLE -> exchangeNotice(event, event.proposerId(), "EXCHANGE_CANCELLED",
+                    "Se canceló tu intercambio por «" + requested + "»",
+                    "Esa pieza ya no está disponible. «" + offered + "» vuelve a estar disponible.");
+            case PROPOSER_LEFT -> exchangeNotice(event, event.recipientId(), "EXCHANGE_CANCELLED",
+                    "Se canceló un intercambio por «" + requested + "»",
+                    "Quien lo propuso eliminó su cuenta.");
+            case RECIPIENT_LEFT -> exchangeNotice(event, event.proposerId(), "EXCHANGE_CANCELLED",
+                    "Se canceló tu intercambio por «" + requested + "»",
+                    "La otra persona eliminó su cuenta. «" + offered + "» vuelve a estar disponible.");
+        });
+    }
+
+    private static Notification exchangeNotice(ExchangeChanged event, Long userId, String type, String title, String body) {
+        return Notification.about(userId, type, title, body, EXCHANGE, event.exchangeId());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void onRatingReceived(RatingReceived event) {
+        enqueue("Rating", PROFILE, event.ratedId(), () -> List.of(Notification.about(event.ratedId(), "RATING_RECEIVED",
+                "Recibiste una calificación",
+                handle(event.raterId()) + " te calificó con " + event.score() + " de 5.", PROFILE, event.ratedId())));
+    }
+
+    private String handle(Long userId) {
+        return users.findById(userId).map(u -> "@" + u.getUsername()).orElse("Un coleccionista");
     }
 
     /** Tells the other side of the sale what just happened and what is left for them to do. */
