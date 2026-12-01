@@ -34,6 +34,19 @@ class WebAppCorsIntegrationTest {
     }
 
     @Test
+    @DisplayName("The web app may send the retry key of the AI calls")
+    void preflightWithTheRetryKey() throws Exception {
+        mvc.perform(options("/api/v1/recognition/condition")
+                        .header("Origin", WEB_APP)
+                        .header("Access-Control-Request-Method", "POST")
+                        .header("Access-Control-Request-Headers", "authorization,content-type,idempotency-key"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Access-Control-Allow-Origin", WEB_APP))
+                .andExpect(header().string("Access-Control-Allow-Headers",
+                        org.hamcrest.Matchers.containsStringIgnoringCase("idempotency-key")));
+    }
+
+    @Test
     @DisplayName("Another site on the same host service is refused")
     void preflightFromAnotherSite() throws Exception {
         mvc.perform(options("/api/v1/collectibles")

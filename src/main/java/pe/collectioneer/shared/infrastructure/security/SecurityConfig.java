@@ -189,7 +189,9 @@ public class SecurityConfig {
 
         configuration.setAllowedOrigins(origins);
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept", "Origin", "X-Requested-With"));
+        // Idempotency-Key: the scanner and the condition rating send it, and a browser refuses unlisted headers.
+        configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept", "Origin", "X-Requested-With",
+                "Idempotency-Key"));
         configuration.setExposedHeaders(List.of("Location", "Authorization"));
         // Browser cookies terminate at the same-origin Astro BFF; Spring remains bearer-only.
         configuration.setAllowCredentials(false);
