@@ -74,7 +74,7 @@ public class AssessConditionUseCase {
         ConditionAssessment assessment = new ConditionAssessment(UUID.randomUUID(), userId, grade,
                 opinion.observations(), opinion.modelVersion(),
                 // The database keeps microseconds: what is answered now is what is read back later.
-                Instant.now().truncatedTo(ChronoUnit.MICROS), null);
+                Instant.now().truncatedTo(ChronoUnit.MICROS), null, opinion.price());
         assessments.save(assessment);
         return ConditionAssessmentResponse.from(assessment);
     }

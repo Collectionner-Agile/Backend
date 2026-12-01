@@ -36,11 +36,19 @@ public class ConditionAssessmentJpaEntity {
     @Column(name = "collectible_id")
     private Long collectibleId;
 
+    @Column(name = "price_min")
+    private Integer priceMin;
+
+    @Column(name = "price_max")
+    private Integer priceMax;
+
     protected ConditionAssessmentJpaEntity() {
     }
 
     ConditionAssessmentJpaEntity(UUID id, Long userId, int score, String observations, String modelVersion,
-                                 Instant assessedAt, Instant usedAt) {
+                                 Instant assessedAt, Instant usedAt, Integer priceMin, Integer priceMax) {
+        this.priceMin = priceMin;
+        this.priceMax = priceMax;
         this.id = id;
         this.userId = userId;
         this.score = score;
@@ -58,4 +66,6 @@ public class ConditionAssessmentJpaEntity {
     public Instant getAssessedAt() { return assessedAt; }
     public Instant getUsedAt() { return usedAt; }
     public Long getCollectibleId() { return collectibleId; }
+    public Integer getPriceMin() { return priceMin; }
+    public Integer getPriceMax() { return priceMax; }
 }

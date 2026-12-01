@@ -1,6 +1,7 @@
 package pe.collectioneer.catalog.application.dto;
 
 import pe.collectioneer.catalog.domain.model.AiCondition;
+import pe.collectioneer.shared.domain.PriceEstimate;
 import pe.collectioneer.catalog.domain.model.CollectibleItem;
 
 import java.math.BigDecimal;
@@ -30,10 +31,17 @@ public record CollectibleResponse(
         // HU11: null means "No valorizado por IA".
         AiConditionResponse aiCondition
 ) {
-    public record AiConditionResponse(int score, String label, String assessedAt) {
+    public record PriceEstimateResponse(int min, int max, String currency) {
+        static PriceEstimateResponse fromDomain(PriceEstimate price) {
+            return price == null ? null : new PriceEstimateResponse(price.min(), price.max(), PriceEstimate.CURRENCY);
+        }
+    }
+
+    public record AiConditionResponse(int score, String label, String assessedAt, PriceEstimateResponse priceEstimate) {
         static AiConditionResponse fromDomain(AiCondition condition) {
             return condition == null ? null : new AiConditionResponse(
-                    condition.grade().score(), condition.grade().label(), condition.assessedAt().toString());
+                    condition.grade().score(), condition.grade().label(), condition.assessedAt().toString(),
+                    PriceEstimateResponse.fromDomain(condition.price()));
         }
     }
 

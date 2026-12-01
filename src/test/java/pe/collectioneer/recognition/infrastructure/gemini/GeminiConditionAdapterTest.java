@@ -13,6 +13,7 @@ import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 import pe.collectioneer.recognition.domain.model.ConditionOpinion;
 import pe.collectioneer.recognition.domain.model.ConditionPhoto;
+import pe.collectioneer.shared.domain.PriceEstimate;
 import pe.collectioneer.shared.domain.ServiceUnavailableException;
 
 import java.util.Base64;
@@ -62,6 +63,34 @@ class GeminiConditionAdapterTest {
     private ConditionOpinion ask(String json) {
         server.expect(requestTo(URL)).andRespond(withSuccess(answer(json), MediaType.APPLICATION_JSON));
         return adapter.assess(PHOTOS, SPANISH);
+    }
+
+    @Test
+    @DisplayName("HU11: asks for a rough range in soles, ignoring any price shown in the photos")
+    void asksForAReferencePrice() {
+        server.expect(requestTo(URL))
+                .andExpect(jsonPath("$.contents[0].parts[5].text", containsString("Peruvian soles")))
+                .andExpect(jsonPath("$.contents[0].parts[5].text", containsString("Ignore any price")))
+                .andExpect(jsonPath("$.generationConfig.responseSchema.properties.price_min_pen.type").value("INTEGER"))
+                .andExpect(jsonPath("$.generationConfig.responseSchema.properties.price_max_pen.nullable").value(true))
+                .andRespond(withSuccess(answer("""
+                        {"assessable":true,"score":"6","price_min_pen":120,"price_max_pen":180}
+                        """), MediaType.APPLICATION_JSON));
+
+        assertThat(adapter.assess(PHOTOS, SPANISH).price()).isEqualTo(new PriceEstimate(120, 180));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "", ",\"price_min_pen\":null,\"price_max_pen\":null", ",\"price_min_pen\":\"120\",\"price_max_pen\":\"180\"",
+            ",\"price_min_pen\":99.5,\"price_max_pen\":180", ",\"price_min_pen\":180,\"price_max_pen\":120",
+            ",\"price_min_pen\":120"})
+    @DisplayName("HU11: a missing or doubtful price is no price, and the score stands")
+    void doubtfulPrice(String priceFields) {
+        ConditionOpinion opinion = ask("{\"assessable\":true,\"score\":\"6\"" + priceFields + "}");
+
+        assertThat(opinion.score()).isEqualTo("6");
+        assertThat(opinion.price()).isNull();
     }
 
     @Test

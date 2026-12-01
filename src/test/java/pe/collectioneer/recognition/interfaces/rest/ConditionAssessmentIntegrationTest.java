@@ -19,6 +19,7 @@ import pe.collectioneer.recognition.domain.model.ConditionOpinion;
 import pe.collectioneer.recognition.domain.model.ConditionPhoto;
 import pe.collectioneer.recognition.domain.repository.ConditionModelPort;
 import pe.collectioneer.recognition.domain.repository.VisionModelPort;
+import pe.collectioneer.shared.domain.PriceEstimate;
 import pe.collectioneer.shared.domain.ServiceUnavailableException;
 
 import java.time.Instant;
@@ -203,6 +204,68 @@ class ConditionAssessmentIntegrationTest extends PieceIntegrationSupport {
                 .andExpect(jsonPath("$.errorCode").value("RATE_LIMIT_EXCEEDED"))
                 .andExpect(header().exists(HttpHeaders.RETRY_AFTER));
         assess(other, 5).andExpect(status().isServiceUnavailable());
+    }
+
+    // --- HU11: the reference price ----------------------------------------------------------
+
+    private void answersWithPrice(PriceEstimate price) {
+        when(conditionModel.assess(anyList(), any()))
+                .thenReturn(new ConditionOpinion("8", "Marcas leves en la caja.", "gemini-test-001", price));
+    }
+
+    @Test
+    @DisplayName("HU11: the reference price comes with the score and is published with it")
+    void referencePriceIsPublished() throws Exception {
+        answersWithPrice(new PriceEstimate(120, 180));
+
+        JsonNode assessment = body(assess(owner, 5).andExpect(status().isOk())
+                .andExpect(jsonPath("$.price_estimate.min").value(120))
+                .andExpect(jsonPath("$.price_estimate.max").value(180))
+                .andExpect(jsonPath("$.price_estimate.currency").value("PEN")));
+
+        long id = body(send(owner, post("/api/v1/collectibles"),
+                pieceJson("Con precio", assessment.get("assessment_id").asText()))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.aiCondition.priceEstimate.min").value(120))).get("id").asLong();
+
+        JsonNode read = body(mockMvc.perform(get("/api/v1/collectibles/" + id)).andExpect(status().isOk()));
+        assertThat(read.at("/aiCondition/priceEstimate/max").asInt()).isEqualTo(180);
+        assertThat(read.at("/aiCondition/priceEstimate/currency").asText()).isEqualTo("PEN");
+    }
+
+    @Test
+    @DisplayName("HU11: the AI's price never becomes the piece's declared value")
+    void referencePriceIsNotTheValue() throws Exception {
+        String declared = body(send(owner, post("/api/v1/collectibles"), pieceJson("Sin IA", null))
+                .andExpect(status().isCreated())).get("value").asText();
+        answersWithPrice(new PriceEstimate(5000, 9000));
+
+        JsonNode published = body(send(owner, post("/api/v1/collectibles"), pieceJson("Con IA", newAssessment(owner)))
+                .andExpect(status().isCreated()));
+
+        assertThat(published.get("value").asText()).isEqualTo(declared);
+    }
+
+    @Test
+    @DisplayName("HU11: without a price the score stands, and the piece carries none")
+    void noReferencePrice() throws Exception {
+        JsonNode assessment = body(assess(owner, 5).andExpect(status().isOk())
+                .andExpect(jsonPath("$.score").value(8))
+                .andExpect(jsonPath("$.price_estimate").value((Object) null)));
+
+        send(owner, post("/api/v1/collectibles"), pieceJson("Sin precio", assessment.get("assessment_id").asText()))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.aiCondition.score").value(8))
+                .andExpect(jsonPath("$.aiCondition.priceEstimate").value((Object) null));
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {"120,180,true", "50,50,true", "100,1000,true", "1,1000000,false", "100,1001,false",
+            "180,120,false", "0,50,false", "-5,50,false", "10,1000001,false", "null,50,false", "50,null,false"},
+            nullValues = "null")
+    @DisplayName("HU11: only a usable range counts as a price")
+    void usableRanges(Long min, Long max, boolean usable) {
+        assertThat(PriceEstimate.of(min, max).isPresent()).isEqualTo(usable);
     }
 
     // --- HU11: publishing -------------------------------------------------------------------

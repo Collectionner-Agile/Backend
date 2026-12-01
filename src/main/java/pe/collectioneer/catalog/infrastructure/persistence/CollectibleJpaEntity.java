@@ -66,6 +66,13 @@ public class CollectibleJpaEntity {
     @Column(name = "ai_condition_assessed_at", updatable = false)
     private Instant aiConditionAssessedAt;
 
+    // V24: the reference price that came with the score. Written once, like the score.
+    @Column(name = "ai_price_min", updatable = false)
+    private Integer aiPriceMin;
+
+    @Column(name = "ai_price_max", updatable = false)
+    private Integer aiPriceMax;
+
     @Column(name = "rating", nullable = false, precision = 3, scale = 2)
     private BigDecimal rating;
 
@@ -165,6 +172,12 @@ public class CollectibleJpaEntity {
     public void setActiveExchangeId(Long activeExchangeId) { this.activeExchangeId = activeExchangeId; }
     public Integer getAiConditionScore() { return aiConditionScore; }
     public Instant getAiConditionAssessedAt() { return aiConditionAssessedAt; }
+    public Integer getAiPriceMin() { return aiPriceMin; }
+    public Integer getAiPriceMax() { return aiPriceMax; }
+    public void setAiPrice(Integer min, Integer max) {
+        this.aiPriceMin = min;
+        this.aiPriceMax = max;
+    }
     public void setAiCondition(Integer score, Instant assessedAt) {
         this.aiConditionScore = score;
         this.aiConditionAssessedAt = assessedAt;

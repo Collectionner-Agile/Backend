@@ -1,6 +1,7 @@
 package pe.collectioneer.recognition.domain.model;
 
 import pe.collectioneer.shared.domain.ConditionGrade;
+import pe.collectioneer.shared.domain.PriceEstimate;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -16,7 +17,8 @@ public record ConditionAssessment(
         String observations,
         String modelVersion,
         Instant assessedAt,
-        Instant usedAt
+        Instant usedAt,
+        PriceEstimate price
 ) {
     /** Only its author can publish with it, and only once. */
     public boolean isUsableBy(Long userId) {

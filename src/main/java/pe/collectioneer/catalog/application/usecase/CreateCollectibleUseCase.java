@@ -54,7 +54,7 @@ public class CreateCollectibleUseCase {
         );
 
         Optional<ConditionAssessment> assessment = usableAssessment(request.conditionAssessmentId(), currentUserId);
-        assessment.ifPresent(found -> newItem.attachAiCondition(new AiCondition(found.grade(), found.assessedAt())));
+        assessment.ifPresent(found -> newItem.attachAiCondition(new AiCondition(found.grade(), found.assessedAt(), found.price())));
 
         CollectibleItem savedItem = collectibleRepository.save(newItem);
         // Taken in this transaction: if another publication got it first, this piece is not created.
